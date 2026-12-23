@@ -34,14 +34,17 @@ final class BoothController {
     private(set) var screen = BoothScreen.unavailable
     private(set) var message = Message(text: "Starting up.", isError: false)
     private(set) var lastPhoto: SavedPhoto?
+    private(set) var batteryPercent: Int?
 
     var isSimulated: Bool { camera.isSimulated }
     var canCapture: Bool { status.isConnected && gate.state == .ready }
     var photosFolder: URL { store.folder }
     var framesPerSecond: Double { frameRate.rate(at: now) }
 
-    private let camera: CameraProvider
-    private let store: PhotoStore
+    private var camera: CameraProvider
+    private var store: PhotoStore
+    /// Extra words shown when the camera connects, such as why it is simulated.
+    private var note: String?
     private let reviewSeconds: Double
     private let captureTimeoutSeconds: Double
     private let saveQueue = DispatchQueue(label: "photobooth.save", qos: .userInitiated)
@@ -54,10 +57,11 @@ final class BoothController {
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    init(camera: CameraProvider, store: PhotoStore,
+    init(camera: CameraProvider, store: PhotoStore, note: String? = nil,
          reviewSeconds: Double = 4, captureTimeoutSeconds: Double = 15) {
         self.camera = camera
         self.store = store
+        self.note = note
         self.reviewSeconds = reviewSeconds
         self.captureTimeoutSeconds = captureTimeoutSeconds
         camera.onEvent = { [weak self] event in self?.handle(event) }
@@ -69,8 +73,20 @@ final class BoothController {
         camera.connect()
     }
 
-    func shutDown() {
+    /// Changes to a different camera while the app is running.
+    func use(_ newCamera: CameraProvider, store newStore: PhotoStore, note newNote: String?) {
         camera.disconnect()
+        camera.onEvent = nil
+        camera = newCamera
+        store = newStore
+        note = newNote
+        batteryPercent = nil
+        newCamera.onEvent = { [weak self] event in self?.handle(event) }
+        newCamera.connect()
+    }
+
+    func shutDown() {
+        camera.shutDown()
         // Wait for a photo that is still being written before the app closes.
         saveQueue.sync {}
     }
@@ -94,6 +110,9 @@ final class BoothController {
         case .frame(let image):
             frameRate.recordFrame(at: now)
             onFrame?(image)
+        case .batteryChanged(let percent):
+            batteryPercent = percent
+            onChange?()
         case .statusChanged(let newStatus):
             statusChanged(to: newStatus)
         case .photoCaptured(let photo):
@@ -113,7 +132,7 @@ final class BoothController {
         switch newStatus {
         case .connected(let name):
             screen = .live
-            message = Message(text: "\(name) is ready.", isError: false)
+            message = Message(text: ["\(name) is ready.", note].compactMap { $0 }.joined(separator: " "), isError: false)
         case .connecting:
             screen = .unavailable
             message = Message(text: "Looking for the camera.", isError: false)
@@ -122,7 +141,7 @@ final class BoothController {
             message = Message(text: "The camera is disconnected. Click Connect to start.", isError: false)
         case .lost(let reason):
             screen = .unavailable
-            message = Message(text: "\(reason) Plug it back in, then click Connect.", isError: true)
+            message = Message(text: reason, isError: true)
         }
         onChange?()
     }
@@ -160,6 +179,10 @@ final class BoothController {
             lastPhoto = SavedPhoto(url: url, preview: preview,
                                    summary: facts.joined(separator: "\n"))
             message = Message(text: "Saved \(url.lastPathComponent)", isError: false)
+            if !["JPG", "JPEG"].contains(url.pathExtension.uppercased()) {
+                message = Message(text: "Saved \(url.lastPathComponent). The camera is set to RAW. "
+                    + "Set it to JPEG for faster photos.", isError: false)
+            }
             captureStarted = nil
 
             // If the camera dropped out meanwhile, the photo is safe but both

@@ -9,7 +9,8 @@ xcuserdata/
 EDSDK*/
 EDSDK*
 *.dmg
-Canon/SDK/
+Canon SDK/
+Macintosh.dmg*
 
 # Photos stay on the Mac
 *.JPG

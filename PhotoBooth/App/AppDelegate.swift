@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var operatorWindow: OperatorWindowController?
     private var guestWindow: GuestWindowController?
     private var simulatedCamera: SimulatedCameraProvider?
+    private var loadedLibrary: CanonLibrary?
     private var stayAwake: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,11 +21,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.appearance = NSAppearance(named: .darkAqua)
 
-        // Milestone 2 will create the real Canon camera here instead.
-        let camera = SimulatedCameraProvider()
-        let store = PhotoStore(folder: PhotoStore.defaultFolder(simulated: camera.isSimulated),
-                               prefix: camera.isSimulated ? "SIM" : "TEST")
-        let booth = BoothController(camera: camera, store: store)
+        // Use the real camera if Canon's SDK is on this Mac. If it isn't, use the
+        // simulated one and say why, so nobody mistakes it for the real thing.
+        let camera: CameraProvider
+        var note: String?
+        do {
+            camera = CanonCameraProvider(sdk: try canonLibrary())
+        } catch {
+            camera = makeSimulatedCamera()
+            note = error.localizedDescription
+        }
+        let booth = BoothController(camera: camera, store: makeStore(for: camera), note: note)
         let displays = DisplayManager()
         let operatorWindow = OperatorWindowController(booth: booth, displays: displays)
         let guestWindow = GuestWindowController()
@@ -45,7 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             operatorWindow?.refresh()
         }
 
-        self.simulatedCamera = camera
         self.booth = booth
         self.displays = displays
         self.operatorWindow = operatorWindow
@@ -69,6 +75,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let stayAwake { ProcessInfo.processInfo.endActivity(stayAwake) }
     }
 
+    // MARK: - Choosing a camera
+
+    /// Canon's SDK is only loaded once, even if you switch cameras back and forth.
+    private func canonLibrary() throws -> CanonLibrary {
+        if let loadedLibrary { return loadedLibrary }
+        let library = try CanonLibrary.load()
+        loadedLibrary = library
+        return library
+    }
+
+    private func makeSimulatedCamera() -> SimulatedCameraProvider {
+        let camera = SimulatedCameraProvider()
+        simulatedCamera = camera
+        return camera
+    }
+
+    private func makeStore(for camera: CameraProvider) -> PhotoStore {
+        PhotoStore(folder: PhotoStore.defaultFolder(simulated: camera.isSimulated),
+                   prefix: camera.isSimulated ? "SIM" : "TEST")
+    }
+
+    @objc private func useCanon(_ sender: Any?) {
+        guard let booth, booth.isSimulated else { return }
+        do {
+            let camera = CanonCameraProvider(sdk: try canonLibrary())
+            simulatedCamera = nil
+            booth.use(camera, store: makeStore(for: camera), note: nil)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "The Canon camera can't be used yet"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    @objc private func useSimulated(_ sender: Any?) {
+        guard let booth, !booth.isSimulated else { return }
+        let camera = makeSimulatedCamera()
+        booth.use(camera, store: makeStore(for: camera), note: nil)
+    }
+
     // MARK: - Menus
 
     private func makeMenu() -> NSMenu {
@@ -83,6 +130,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appItem = NSMenuItem()
         appItem.submenu = appMenu
         bar.addItem(appItem)
+
+        let cameraMenu = NSMenu(title: "Camera")
+        let canon = cameraMenu.addItem(withTitle: "Use Canon Camera",
+                                       action: #selector(useCanon(_:)), keyEquivalent: "")
+        canon.target = self
+        let simulated = cameraMenu.addItem(withTitle: "Use Simulated Camera",
+                                           action: #selector(useSimulated(_:)), keyEquivalent: "")
+        simulated.target = self
+        let cameraItem = NSMenuItem()
+        cameraItem.submenu = cameraMenu
+        bar.addItem(cameraItem)
 
         // This menu pretends to pull out the cable, so recovery can be tested
         // without a camera.

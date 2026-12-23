@@ -180,6 +180,7 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = PhotoBooth/Camera/CanonInterface.h;
 			};
 			name = Debug;
 		};
@@ -201,6 +202,7 @@
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = PhotoBooth/Camera/CanonInterface.h;
 			};
 			name = Release;
 		};

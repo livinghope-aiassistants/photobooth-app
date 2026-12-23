@@ -86,7 +86,9 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
 
         switch booth.status {
-        case .connected(let name): setStatus("Connected: \(name)", color: .systemGreen)
+        case .connected(let name):
+            let battery = booth.batteryPercent.map { "  (battery \($0)%)" } ?? ""
+            setStatus("Connected: \(name)\(battery)", color: .systemGreen)
         case .connecting: setStatus("Connecting", color: .systemYellow)
         case .disconnected: setStatus("Not connected", color: .secondaryLabelColor)
         case .lost: setStatus("Camera lost", color: .systemRed)

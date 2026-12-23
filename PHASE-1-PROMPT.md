@@ -2,7 +2,7 @@
 
 ## Current status
 
-Milestone 1 is written: two windows, a simulated camera, guest-screen handling, photo saving and tests. Read `README.md` and the existing code first, and build on it instead of starting again. If I have not given you the results of the README test checklist, ask me for them. Then do Milestone 0 and continue with Milestone 2.
+The code for Milestones 1 to 5 is written, but it has not been tested with a real camera. The app loads Canon's EDSDK from `~/Canon SDK/EDSDK.framework` while it runs, so the SDK is never in this repository. Read `README.md` and the existing code first, and build on it instead of starting again. Ask me for my results from the two test checklists in the README, then fix what failed. Still to do from Milestone 5: a log file.
 
 ## Your job
 
@@ -40,7 +40,7 @@ Write and run real code. Do not hand back a proposal or a mockup.
 Technical choices:
 
 - Swift and AppKit. SwiftUI is fine for simple panels.
-- Deployment target: macOS 14.0.
+- Deployment target: macOS 14.0. Canon says cameras fail to connect on 14.0 and 14.1, so the booth Mac needs 14.2 or later.
 - Architecture: Universal Binary (x86_64 and arm64), so I can build on either type of Mac. The booth Mac is Intel. When you add Canon's framework, check that it contains both.
 - Xcode 16.2, which needs macOS 14.5 or later.
 - Canon EDSDK for the camera.
@@ -115,7 +115,7 @@ Build the app with a fake camera first, so that screen problems and camera probl
 
 ## Milestone 2: Connect to the real Canon
 
-- Add the EDSDK to the Xcode project and embed it in the app.
+- Load the EDSDK from `~/Canon SDK/` while the app runs. Do not embed it.
 - Create `CanonCameraProvider`, using the same `CameraProvider` protocol.
 - Detect the camera, open a session and show its model name and, where supported, battery level.
 - Follow the SDK's threading and event-handling rules exactly, and send every SDK command through one place so that commands cannot overlap.

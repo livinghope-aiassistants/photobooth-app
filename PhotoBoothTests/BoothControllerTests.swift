@@ -10,6 +10,7 @@ private final class FakeCamera: CameraProvider {
 
     func connect() { onEvent?(.statusChanged(.connected(name: "Fake"))) }
     func disconnect() { onEvent?(.statusChanged(.disconnected)) }
+    func shutDown() { disconnect() }
     func capturePhoto() { captureCount += 1 }
 
     func sendPhoto() {

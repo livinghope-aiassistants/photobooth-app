@@ -31,7 +31,7 @@ final class SimulatedCameraProvider: CameraProvider {
     func connect() {
         guard !status.isConnected, status != .connecting else { return }
         guard isPluggedIn else {
-            setStatus(.lost(reason: "The camera is not plugged in."))
+            setStatus(.lost(reason: "The simulated camera is unplugged. Choose Testing > Plug Simulated Camera Back In."))
             return
         }
         connection += 1
@@ -52,6 +52,10 @@ final class SimulatedCameraProvider: CameraProvider {
         connection += 1
         stopFrames()
         setStatus(.disconnected)
+    }
+
+    func shutDown() {
+        disconnect()
     }
 
     func capturePhoto() {
@@ -87,7 +91,7 @@ final class SimulatedCameraProvider: CameraProvider {
         isPluggedIn = false
         connection += 1
         stopFrames()
-        setStatus(.lost(reason: "The camera was unplugged."))
+        setStatus(.lost(reason: "The simulated camera was unplugged. Choose Testing > Plug Simulated Camera Back In."))
     }
 
     func simulatePlugIn() {

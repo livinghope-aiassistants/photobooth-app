@@ -24,15 +24,17 @@ struct CapturedPhoto {
 enum CameraEvent {
     case statusChanged(CameraStatus)
     case frame(CGImage)
+    /// Nil means the level is unknown.
+    case batteryChanged(percent: Int?)
     case photoCaptured(CapturedPhoto)
     case captureFailed(message: String)
 }
 
 /// A protocol is a list of abilities that a type promises to have.
 ///
-/// Any camera that keeps these promises can be used by the app. Today that is
-/// SimulatedCameraProvider. In Milestone 2 it will be CanonCameraProvider, and
-/// the windows, buttons and photo saving will not need to change.
+/// Any camera that keeps these promises can be used by the app. There are two:
+/// CanonCameraProvider and SimulatedCameraProvider. The windows, buttons and photo
+/// saving work the same with either one.
 @MainActor
 protocol CameraProvider: AnyObject {
     /// True for a pretend camera, so the app can label it clearly.
@@ -43,6 +45,9 @@ protocol CameraProvider: AnyObject {
 
     func connect()
     func disconnect()
+
+    /// Lets go of the camera before the app quits.
+    func shutDown()
 
     /// Fires the shutter once. The answer arrives later through `onEvent`, as
     /// either `photoCaptured` or `captureFailed`.
