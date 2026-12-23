@@ -1,0 +1,63 @@
+# GitHub reads this file and builds the app on one of its own Macs each time the
+# code changes. The finished app appears under Actions > (newest run) > Artifacts.
+name: Build Mac app
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run tests
+        run: >
+          xcodebuild test
+          -project PhotoBooth.xcodeproj -scheme PhotoBooth
+          -destination "platform=macOS"
+          -derivedDataPath build
+
+      - name: Build the app for Intel and Apple chips
+        run: >
+          xcodebuild build
+          -project PhotoBooth.xcodeproj -scheme PhotoBooth
+          -configuration Release
+          -destination "generic/platform=macOS"
+          -derivedDataPath build
+          ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO
+
+      - name: Check both chip types and package the app
+        run: |
+          APP=build/Build/Products/Release/PhotoBooth.app
+          lipo "$APP/Contents/MacOS/PhotoBooth" -verify_arch x86_64 arm64
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --keepParent "$APP" PhotoBooth-app.zip
+
+      - name: Open the app and photograph the screen
+        continue-on-error: true
+        run: |
+          open build/Build/Products/Release/PhotoBooth.app
+          sleep 6
+          pgrep -x PhotoBooth
+          screencapture -x screenshot.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhotoBooth-app
+          path: PhotoBooth-app.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: ignore

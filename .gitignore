@@ -1,0 +1,16 @@
+# Files that Xcode and macOS create on their own
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Canon's SDK is licensed to you, so never publish it here
+EDSDK*/
+EDSDK*
+*.dmg
+Canon/SDK/
+
+# Photos stay on the Mac
+*.JPG
+*.CR3

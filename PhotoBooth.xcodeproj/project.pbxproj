@@ -1,0 +1,287 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		A1B000000000000000000001 /* PhotoBooth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoBooth.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B000000000000000000002 /* PhotoBoothTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhotoBoothTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B000000000000000000003 /* PhotoBooth */ = {isa = PBXFileSystemSynchronizedRootGroup; path = PhotoBooth; sourceTree = "<group>"; };
+		A1B000000000000000000004 /* PhotoBoothTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = PhotoBoothTests; sourceTree = "<group>"; };
+		A1B000000000000000000005 = {
+			isa = PBXGroup;
+			children = (
+				A1B000000000000000000003,
+				A1B000000000000000000004,
+				A1B000000000000000000006,
+			);
+			sourceTree = "<group>";
+		};
+		A1B000000000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1B000000000000000000001,
+				A1B000000000000000000002,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A1B000000000000000000007 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B000000000000000000008 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B000000000000000000009 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B00000000000000000000A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B00000000000000000000B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B00000000000000000000C = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B00000000000000000000D /* PhotoBooth */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B000000000000000000014;
+			buildPhases = (
+				A1B000000000000000000007,
+				A1B000000000000000000008,
+				A1B000000000000000000009,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			fileSystemSynchronizedGroups = (
+				A1B000000000000000000003,
+			);
+			name = PhotoBooth;
+			productName = PhotoBooth;
+			productReference = A1B000000000000000000001;
+			productType = "com.apple.product-type.application";
+		};
+		A1B00000000000000000000E /* PhotoBoothTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B000000000000000000017;
+			buildPhases = (
+				A1B00000000000000000000A,
+				A1B00000000000000000000B,
+				A1B00000000000000000000C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1B00000000000000000000F,
+			);
+			fileSystemSynchronizedGroups = (
+				A1B000000000000000000004,
+			);
+			name = PhotoBoothTests;
+			productName = PhotoBoothTests;
+			productReference = A1B000000000000000000002;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A1B00000000000000000000F = {
+			isa = PBXTargetDependency;
+			target = A1B00000000000000000000D;
+			targetProxy = A1B000000000000000000010;
+		};
+		A1B000000000000000000010 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B000000000000000000011;
+			proxyType = 1;
+			remoteGlobalIDString = A1B00000000000000000000D;
+			remoteInfo = PhotoBooth;
+		};
+		A1B000000000000000000011 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1620;
+				LastUpgradeCheck = 1620;
+				TargetAttributes = {
+					A1B00000000000000000000E = {
+						TestTargetID = A1B00000000000000000000D;
+					};
+				};
+			};
+			buildConfigurationList = A1B00000000000000000001A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A1B000000000000000000005;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A1B000000000000000000006;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1B00000000000000000000D,
+				A1B00000000000000000000E,
+			);
+		};
+		A1B000000000000000000014 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B000000000000000000015,
+				A1B000000000000000000016,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Photo Booth App";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		A1B000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Photo Booth App";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		A1B000000000000000000017 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B000000000000000000018,
+				A1B000000000000000000019,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoBooth.app/Contents/MacOS/PhotoBooth";
+			};
+			name = Debug;
+		};
+		A1B000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoBooth.app/Contents/MacOS/PhotoBooth";
+			};
+			name = Release;
+		};
+		A1B00000000000000000001A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B00000000000000000001B,
+				A1B00000000000000000001C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B00000000000000000001B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1B00000000000000000001C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ONLY_ACTIVE_ARCH = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+	};
+	rootObject = A1B000000000000000000011 /* Project object */;
+}
