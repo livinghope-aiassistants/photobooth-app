@@ -23,7 +23,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let lastPhotoView = PictureView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let frameRateLabel = NSTextField(labelWithString: "")
-    private let simulatedLabel = NSTextField(labelWithString: "SIMULATED CAMERA")
+    /// Green, yellow or red, like a traffic light. Orange means simulated.
+    private let statusDot = NSView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
     private let guestLabel = NSTextField(wrappingLabelWithString: "")
     private let photoLabel = NSTextField(wrappingLabelWithString: "")
@@ -70,11 +71,11 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         self.desk = desk
         self.displays = displays
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Photo Booth"
-        window.contentMinSize = NSSize(width: 960, height: 690)
+        window.contentMinSize = NSSize(width: 960, height: 720)
         // A full-screen window can't be moved, which would break Swap Screens.
         window.collectionBehavior = [.fullScreenNone]
         super.init(window: window)
@@ -82,7 +83,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         buildLayout(in: window)
         // Setting up the layout can shrink the window, so set its size afterward.
-        window.setContentSize(NSSize(width: 1180, height: 760))
+        window.setContentSize(NSSize(width: 1180, height: 780))
         window.center()
         refresh()
 
@@ -146,14 +147,13 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
         switch booth.status {
         case .connected(let name):
-            let battery = booth.batteryPercent.map { "  (battery \($0)%)" } ?? ""
-            setStatus("Connected: \(name)\(battery)", color: .systemGreen)
+            let battery = booth.batteryPercent.map { ", battery \($0)%" } ?? ""
+            setStatus("\(name)\(battery)", color: booth.isSimulated ? .systemOrange : .systemGreen)
         case .connecting: setStatus("Connecting", color: .systemYellow)
-        case .disconnected: setStatus("Not connected", color: .secondaryLabelColor)
+        case .disconnected: setStatus("Not connected", color: .tertiaryLabelColor)
         case .lost: setStatus("Camera lost", color: .systemRed)
         }
 
-        simulatedLabel.isHidden = !booth.isSimulated
         // An error matters most. Otherwise, say what the group is doing.
         if booth.message.isError {
             let help = sequence.needsHelp ? sequence.operatorText : nil
@@ -184,7 +184,9 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         refreshPrinting(canChange: canChangeSession)
         countdownMenu.selectItem(at: BoothSettings.countdownChoices.firstIndex(of: settings.countdown) ?? 0)
         guestsStartBox.state = settings.guestsCanStart ? .on : .off
-        connectButton.isEnabled = !booth.status.isConnected && booth.status != .connecting
+        // Only there when you need it. The app also reconnects by itself.
+        connectButton.isHidden = booth.status.isConnected
+        connectButton.isEnabled = booth.status != .connecting
         swapButton.isEnabled = displays.canSwap
         guestButton.title = displays.isGuestTurnedOn ? "Hide Guest Screen" : "Show Guest Screen"
 
@@ -193,7 +195,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             photoLabel.stringValue = "\(photo.url.lastPathComponent)\n\(photo.summary)"
         } else {
             lastPhotoView.image = nil
-            photoLabel.stringValue = "No photos yet."
+            photoLabel.stringValue = "No photos yet"
         }
 
         refreshGuestMenu()
@@ -247,7 +249,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             printerLabel.stringValue = "No printer chosen"
         }
         printerLabel.toolTip = printerLabel.stringValue
-        printerLabel.textColor = report.problem == nil && desk.hasPrinter ? .secondaryLabelColor : .systemOrange
+        printerLabel.textColor = report.problem == nil ? .secondaryLabelColor : .systemOrange
     }
 
     func showUpdate(_ release: Release?) {
@@ -278,8 +280,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func setStatus(_ text: String, color: NSColor) {
-        statusLabel.stringValue = "● \(text)"
-        statusLabel.textColor = color
+        statusLabel.stringValue = text
+        statusDot.layer?.backgroundColor = color.cgColor
     }
 
     private func updateFrameRate() {
@@ -314,13 +316,15 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
         switch displays.placement {
         case .fullScreen(let id):
+            // The menu above already names the screen. Only speak up if they differ.
+            guestLabel.isHidden = displays.choice == .display(id: id)
             let name = displays.displays.first { $0.id == id }?.name ?? "the second screen"
-            guestLabel.stringValue = "Showing on \(name)."
+            guestLabel.stringValue = "Showing on \(name)"
             guestLabel.textColor = .secondaryLabelColor
         case .previewWindow:
-            guestLabel.stringValue = "Showing in a window for testing."
-            guestLabel.textColor = .secondaryLabelColor
+            guestLabel.isHidden = true
         case .hidden(let reason):
+            guestLabel.isHidden = false
             guestLabel.stringValue = reason
             guestLabel.textColor = .systemOrange
         }
@@ -429,19 +433,21 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         set(up: connectButton, title: "Connect Camera", action: #selector(connectClicked(_:)))
         set(up: swapButton, title: "Swap Screens", action: #selector(swapClicked(_:)))
         set(up: guestButton, title: "Hide Guest Screen", action: #selector(guestClicked(_:)))
-        set(up: folderButton, title: "Open Photos Folder", action: #selector(folderClicked(_:)))
+        set(up: folderButton, title: "Open Folder", action: #selector(folderClicked(_:)))
         set(up: newSessionButton, title: "New Session", action: #selector(newSessionClicked(_:)))
         set(up: startButton, title: "Start Photos", action: #selector(startClicked(_:)))
         set(up: pauseButton, title: "Pause Booth", action: #selector(pauseClicked(_:)))
         for button in [startButton, pauseButton, captureButton] {
+            // This style can be as tall as we like. The usual one can't.
+            button.bezelStyle = .regularSquare
             button.controlSize = .large
-            button.font = .systemFont(ofSize: 16, weight: .semibold)
+            button.font = .systemFont(ofSize: 15, weight: .medium)
         }
-        startButton.bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
+        // The one bright thing in this window, because it is the one you need most.
+        startButton.bezelColor = Brand.teal
 
         borderMenu.target = self
         borderMenu.action = #selector(borderMenuChanged(_:))
-        borderMenu.widthAnchor.constraint(equalToConstant: 190).isActive = true
         set(up: backlogButton, title: "Photo Backlog", action: #selector(backlogClicked(_:)))
         set(up: updateButton, title: "Update Available", action: #selector(updateClicked(_:)))
         updateButton.isHidden = true
@@ -454,7 +460,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         groupCopiesStepper.target = self
         groupCopiesStepper.action = #selector(groupCopiesChanged(_:))
         groupCopiesStepper.setAccessibilityLabel("Prints for this group")
-        groupCopiesLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        groupCopiesLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
         countdownMenu.addItems(withTitles: BoothSettings.countdownChoices.map { "\($0) second countdown" })
         for menu in [photosMenu, countdownMenu, copiesMenu] {
             menu.target = self
@@ -474,94 +480,115 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         // A long screen name must not push the sidebar wider.
         guestMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        statusLabel.font = .systemFont(ofSize: 15, weight: .semibold)
-        simulatedLabel.font = .systemFont(ofSize: 13, weight: .bold)
-        simulatedLabel.textColor = .systemOrange
+        statusDot.wantsLayer = true
+        statusDot.layer?.cornerRadius = 4
+        statusLabel.lineBreakMode = .byTruncatingTail
+        // Digits that are all the same width, so the words don't wiggle.
+        frameRateLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         frameRateLabel.textColor = .secondaryLabelColor
         messageLabel.font = .systemFont(ofSize: 15)
+        photoLabel.font = .systemFont(ofSize: 11)
         photoLabel.textColor = .secondaryLabelColor
-
-        // A stack view lines its contents up in a row or a column.
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let top = NSStackView(views: [statusLabel, simulatedLabel, spacer, frameRateLabel])
-        top.spacing = 16
-        let sessionRow = NSStackView(views: [heading("Session"), sessionMenu, newSessionButton, folderButton, updateButton])
-        sessionRow.spacing = 10
+        photoLabel.maximumNumberOfLines = 3
+        guestLabel.font = .systemFont(ofSize: 11)
+        guestLabel.maximumNumberOfLines = 3
         // A long printer name is shortened with dots. Hover over it to read it all.
+        printerLabel.font = .systemFont(ofSize: 11)
         printerLabel.lineBreakMode = .byTruncatingTail
-        printerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderMenu, printAgainMenu,
-                                           backlogButton, settingsButton, printerLabel])
-        printRow.spacing = 10
-        let settingsRow = NSStackView(views: [photosMenu, countdownMenu, guestsStartBox])
-        settingsRow.spacing = 12
-        let buttonRow = NSStackView(views: [pauseButton, captureButton, startButton])
-        buttonRow.spacing = 10
+        for view in [printerLabel, statusLabel, borderMenu, photosMenu, countdownMenu, copiesMenu] {
+            view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+
+        // Every gap is a multiple of 4. Things that belong together are 8 apart, and
+        // groups are 24 apart, so you can see the groups without any boxes.
+        let header = Make.row([heading("Session"), sessionMenu, newSessionButton, Make.spacer(),
+                               updateButton, backlogButton, settingsButton], spacing: 8)
+        let statusRow = Make.row([statusDot, statusLabel], spacing: 8)
+        let guestRow = Make.row([swapButton, guestButton], spacing: 8)
+        guestRow.distribution = .fillProportionally
+        let photoRow = Make.row([printAgainMenu, folderButton], spacing: 8)
+        photoRow.distribution = .fillProportionally
+        let sidebar = Make.column([
+            heading("Each group"), photosMenu, countdownMenu, copiesMenu, printerLabel, borderMenu, guestsStartBox,
+            heading("Camera"), statusRow, frameRateLabel, connectButton,
+            heading("Guest screen"), guestMenu, guestLabel, guestRow,
+            heading("Last photo"), lastPhotoView, photoLabel, photoRow
+        ], spacing: 8)
+        sidebar.setCustomSpacing(4, after: copiesMenu)
+        sidebar.setCustomSpacing(4, after: statusRow)
+        // Space above a heading instead of below what came before it, so hiding a
+        // line never closes the gap between two groups.
+        for title in sidebar.arrangedSubviews.compactMap({ $0 as? NSTextField }).filter({ $0.identifier == Self.headingID }).dropFirst() {
+            title.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        }
+
+        let panel = NSView()
+        panel.wantsLayer = true
+        panel.layer?.backgroundColor = Brand.panel.cgColor
+        let headerLine = line()
+        let panelLine = line()
+        window.backgroundColor = Brand.dark
+
+        let buttonRow = Make.row([pauseButton, captureButton, startButton], spacing: 8)
         // Keep the row only as wide as its buttons, so it stays on the right.
         buttonRow.setHuggingPriority(.required, for: .horizontal)
-        let groupCopiesRow = NSStackView(views: [groupCopiesLabel, groupCopiesStepper])
-        groupCopiesRow.spacing = 8
+        let groupCopiesRow = Make.row([groupCopiesLabel, groupCopiesStepper], spacing: 8)
 
-        let sidebar = NSStackView(views: [
-            heading("Camera"), connectButton,
-            heading("Guest screen"), guestMenu, guestLabel, swapButton, guestButton,
-            heading("Last photo"), lastPhotoView, photoLabel
-        ])
-        sidebar.orientation = .vertical
-        sidebar.alignment = .leading
-        sidebar.spacing = 8
-        sidebar.setCustomSpacing(20, after: connectButton)
-        sidebar.setCustomSpacing(20, after: guestButton)
-
-        for view in [sessionRow, printRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, groupCopiesRow, buttonRow] {
+        for view in [panel, header, headerLine, panelLine, picture, numberLabel, sidebar, messageLabel, groupCopiesRow, buttonRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
-        for view in [connectButton, guestMenu, guestLabel, swapButton, guestButton,
-                     lastPhotoView, photoLabel] {
+        for view in [photosMenu, countdownMenu, copiesMenu, printerLabel, borderMenu, statusRow, connectButton,
+                     guestMenu, guestLabel, guestRow, lastPhotoView, photoLabel, photoRow] {
             view.widthAnchor.constraint(equalTo: sidebar.widthAnchor).isActive = true
         }
 
         // On a short window, the last photo shrinks before anything gets cut off.
-        let lastPhotoHeight = lastPhotoView.heightAnchor.constraint(equalToConstant: 140)
+        let lastPhotoHeight = lastPhotoView.heightAnchor.constraint(equalToConstant: 168)
         lastPhotoHeight.priority = .defaultLow
 
         let gap: CGFloat = 16
         NSLayoutConstraint.activate([
-            sessionRow.topAnchor.constraint(equalTo: content.topAnchor, constant: gap),
-            sessionRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
-            sessionRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -gap),
-            printRow.topAnchor.constraint(equalTo: sessionRow.bottomAnchor, constant: 10),
-            printRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
-            printRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -gap),
-            top.topAnchor.constraint(equalTo: printRow.bottomAnchor, constant: gap),
-            top.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
-            top.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
+            statusDot.widthAnchor.constraint(equalToConstant: 8),
+            statusDot.heightAnchor.constraint(equalToConstant: 8),
 
-            sidebar.topAnchor.constraint(equalTo: top.bottomAnchor, constant: gap),
-            sidebar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
-            sidebar.widthAnchor.constraint(equalToConstant: 250),
-            sidebar.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -gap),
+            header.topAnchor.constraint(equalTo: content.topAnchor),
+            header.heightAnchor.constraint(equalToConstant: 56),
+            header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
+            header.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
+            sessionMenu.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+            headerLine.topAnchor.constraint(equalTo: header.bottomAnchor),
+            headerLine.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            headerLine.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            headerLine.heightAnchor.constraint(equalToConstant: 1),
+
+            panel.topAnchor.constraint(equalTo: headerLine.bottomAnchor),
+            panel.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            panel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            panel.widthAnchor.constraint(equalToConstant: 296),
+            panelLine.topAnchor.constraint(equalTo: panel.topAnchor),
+            panelLine.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            panelLine.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+            panelLine.widthAnchor.constraint(equalToConstant: 1),
+            sidebar.topAnchor.constraint(equalTo: panel.topAnchor, constant: gap),
+            sidebar.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: gap),
+            sidebar.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -gap),
+            sidebar.bottomAnchor.constraint(lessThanOrEqualTo: panel.bottomAnchor, constant: -gap),
             lastPhotoHeight,
-            lastPhotoView.heightAnchor.constraint(greaterThanOrEqualToConstant: 70),
+            lastPhotoView.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
 
-            picture.topAnchor.constraint(equalTo: top.bottomAnchor, constant: gap),
+            picture.topAnchor.constraint(equalTo: headerLine.bottomAnchor, constant: gap),
             picture.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
-            picture.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: -gap),
-            picture.bottomAnchor.constraint(equalTo: messageLabel.topAnchor, constant: -10),
+            picture.trailingAnchor.constraint(equalTo: panel.leadingAnchor, constant: -gap),
+            picture.bottomAnchor.constraint(equalTo: messageLabel.topAnchor, constant: -12),
             numberLabel.centerXAnchor.constraint(equalTo: picture.centerXAnchor),
             numberLabel.centerYAnchor.constraint(equalTo: picture.centerYAnchor),
 
-            settingsRow.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
-            settingsRow.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor),
-            settingsRow.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -gap),
-
             messageLabel.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
             messageLabel.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
-            messageLabel.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -10),
+            messageLabel.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -12),
             // Room for two lines, so the picture doesn't jump when the words change.
-            messageLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 38),
+            messageLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
 
             groupCopiesRow.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
             groupCopiesRow.centerYAnchor.constraint(equalTo: buttonRow.centerYAnchor),
@@ -579,16 +606,44 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         ])
     }
 
+    private static let headingID = NSUserInterfaceItemIdentifier("heading")
+
+    private func line() -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = Brand.hairline.cgColor
+        return view
+    }
+
     private func set(up button: NSButton, title: String, action: Selector) {
         button.title = title
-        button.bezelStyle = .regularSquare
+        button.bezelStyle = .rounded
         button.target = self
         button.action = action
     }
 
     private func heading(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        let label = HeadingField(labelWithString: text)
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.textColor = .secondaryLabelColor
+        label.identifier = Self.headingID
         return label
     }
+}
+
+/// A label that sits at the bottom of its space, next to the things it names.
+private final class HeadingCell: NSTextFieldCell {
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        let words = super.drawingRect(forBounds: rect)
+        let height = cellSize(forBounds: rect).height
+        return NSRect(x: words.minX, y: rect.maxY - height, width: words.width, height: height)
+    }
+}
+
+private final class HeadingField: NSTextField {
+    override class var cellClass: AnyClass? {
+        get { HeadingCell.self }
+        set {}
+    }
+    override var isFlipped: Bool { true }
 }

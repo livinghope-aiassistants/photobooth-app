@@ -83,7 +83,7 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         if let index = shown.firstIndex(where: { $0.number == selected }) {
             grid.cards.selectionIndexPaths = [IndexPath(item: index, section: 0)]
         }
-        emptyLabel.stringValue = groups.isEmpty ? "No photos yet. Each group appears here when it's done." : "No groups match."
+        emptyLabel.stringValue = groups.isEmpty ? "No photos yet. Each group appears here when it's done." : "No groups match"
         emptyLabel.isHidden = !shown.isEmpty
         showDetails()
         showTicks()
@@ -157,7 +157,7 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         let group = shown[indexPath.item]
         card.name.stringValue = group.name
         card.detail.stringValue = BacklogWindowController.printed(group) + (group.isOKToPost ? ", OK to post" : "")
-        card.detail.textColor = group.copiesSent == 0 ? .systemOrange : .secondaryLabelColor
+        card.detail.textColor = .secondaryLabelColor
         card.tick.state = ticked.contains(group.number) ? .on : .off
         card.tick.setAccessibilityLabel("Tick \(group.name)")
         card.onTick = { [weak self] isOn in

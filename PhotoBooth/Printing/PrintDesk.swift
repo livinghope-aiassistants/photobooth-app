@@ -19,6 +19,7 @@ final class PrintDesk: PrintMaker {
     private(set) var archive: GroupArchive
     private var folder: URL
     private var title = ""
+    private var lastPreview: (layout: PrintLayout, title: String, day: String, page: PagePreview)?
     private var day = ""
     private var current = PrintLayout.plain(photos: 3)
     /// Working out the guides takes a moment, so keep each plain layout.
@@ -85,6 +86,16 @@ final class PrintDesk: PrintMaker {
 
     /// True if the page that "Print Last Again" would print is a strip.
     var lastIsStrip: Bool { lastPage.map(PrintLayout.isStrip) ?? false }
+
+    func preview(chosen: Int) -> PagePreview? {
+        let layout = self.layout(chosen)
+        // Drawing the page takes a moment, so keep it until something changes.
+        if let made = lastPreview, made.layout === layout, made.title == title, made.day == day { return made.page }
+        guard let image = layout.emptyPage(title: title, day: day) else { return nil }
+        let page = PagePreview(image: image, windows: layout.windows)
+        lastPreview = (layout, title, day, page)
+        return page
+    }
 
     func begin(chosen: Int) { current = layout(chosen) }
 

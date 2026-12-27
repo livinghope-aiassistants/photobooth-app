@@ -91,17 +91,29 @@ final class PrintLayoutTests: XCTestCase {
                                                     title: "The Living Hope Daddy Daughter Date Night And Dessert Party",
                                                     day: "December 26, 2026"))
             let bottom = Int(layout.windows.map(\.maxY).max() ?? 0)
-            var gold = 0
+            var teal = 0
             for y in stride(from: bottom + 4, to: page.height, by: 3) {
                 for x in stride(from: 0, to: page.width, by: 3) {
                     let dot = try color(page, x, y)
-                    if dot[0] > 240 && dot[2] < 160 {
-                        gold += 1
+                    // The name is teal: little red, more green and blue.
+                    if dot[0] < 80 && dot[1] > 110 && dot[2] > 120 {
+                        teal += 1
                         XCTAssertTrue(x > page.width / 20 && x < page.width * 19 / 20, "The name runs off the page")
                     }
                 }
             }
-            XCTAssertGreaterThan(gold, 50, "The event name is missing with \(photos) photos")
+            XCTAssertGreaterThan(teal, 50, "The event name is missing with \(photos) photos")
+        }
+    }
+
+    func testTheEmptyPageHasHolesOnlyWhereThePhotosGo() throws {
+        for photos in [1, 3, 4] {
+            let layout = PrintLayout.plain(photos: photos)
+            let page = try XCTUnwrap(layout.emptyPage(title: "Test", day: "Today"))
+            let data = try XCTUnwrap(page.dataProvider?.data) as Data
+            func alpha(_ x: Int, _ y: Int) -> UInt8 { data[y * page.bytesPerRow + x * 4 + 3] }
+            for window in layout.windows { XCTAssertEqual(alpha(Int(window.midX), Int(window.midY)), 0) }
+            XCTAssertEqual(alpha(5, 5), 255)
         }
     }
 

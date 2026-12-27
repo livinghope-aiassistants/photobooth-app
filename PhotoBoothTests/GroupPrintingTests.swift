@@ -22,6 +22,7 @@ private final class FakePrintMaker: PrintMaker {
     func isStrip(chosen: Int) -> Bool { strip }
     func begin(chosen: Int) {}
     func guide(forPhoto photo: Int) -> CGImage? { nil }
+    func preview(chosen: Int) -> PagePreview? { nil }
     func finish(group: Int, photos: [CGImage?], done: @escaping @MainActor (CGImage?) -> Void) {
         finishedGroups.append(group)
         if holdsPage { waiting = done } else { done(page) }
@@ -80,7 +81,7 @@ final class GroupPrintingTests: XCTestCase {
         try await waitUntil { sequence.stage == .finished }
         XCTAssertEqual(maker.printed, [2])
         XCTAssertEqual(maker.finishedGroups, [1])
-        XCTAssertEqual(words(sequence).title, "Printing now!")
+        XCTAssertEqual(words(sequence).title, "Printing now")
         try await waitUntil { sequence.stage == .welcome }
         XCTAssertEqual(maker.printed, [2])
     }
@@ -144,7 +145,7 @@ final class GroupPrintingTests: XCTestCase {
         maker.hasPrinter = false
         sequence.start()
         try await waitUntil { sequence.stage == .finished }
-        XCTAssertEqual(words(sequence).title, "All done!")
+        XCTAssertEqual(words(sequence).title, "All done")
     }
 
     @MainActor
@@ -154,7 +155,7 @@ final class GroupPrintingTests: XCTestCase {
         try await waitUntil { sequence.stage == .finished }
         XCTAssertEqual(maker.printed, [])
         XCTAssertEqual(maker.finishedGroups, [1], "The page is still made and saved")
-        XCTAssertEqual(words(sequence).title, "All done!")
+        XCTAssertEqual(words(sequence).title, "All done")
     }
 
     @MainActor
@@ -186,7 +187,7 @@ final class GroupPrintingTests: XCTestCase {
     func testTheBorderDecidesHowManyPhotos() async throws {
         let (sequence, maker) = try make()
         maker.count = 5
-        if case .welcome(_, let detail, _) = sequence.scene { XCTAssertEqual(detail, "We'll take 5 photos for you") }
+        if case .welcome(_, let detail, _, _) = sequence.scene { XCTAssertEqual(detail, "We'll take 5 photos and print them") }
         sequence.start()
         try await waitUntil { sequence.stage == .finished }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(

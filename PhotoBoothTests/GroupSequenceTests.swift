@@ -68,7 +68,7 @@ final class GroupSequenceTests: XCTestCase {
         let rig = makeRig(photos: 1)
         var numbers: [Int] = []
         rig.sequence.onChange = {
-            if case .live(_, let number?, _) = rig.sequence.scene { numbers.append(number) }
+            if case .live(_, let number?, _, _) = rig.sequence.scene { numbers.append(number) }
         }
         rig.sequence.start()
         try await waitUntil { rig.sequence.stage == .finished }

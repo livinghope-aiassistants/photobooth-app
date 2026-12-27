@@ -125,7 +125,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         let file = files[indexPath.item]
         card.name.stringValue = BorderLibrary.name(of: file)
         card.detail.stringValue = file == inUse ? "In use for this session" : " "
-        card.detail.textColor = .systemGreen
+        card.detail.textColor = .labelColor
         card.tick.isHidden = true
         card.show(file, from: thumbnails)
         return card

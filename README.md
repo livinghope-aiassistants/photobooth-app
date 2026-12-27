@@ -117,8 +117,8 @@ Without a border, the app uses a plain layout with the event's name and date: on
 ## Run an event
 
 1. Click **New Session** and type the event's name. Guests see this name on their screen.
-2. Under the picture, choose how many photos each group gets and how long the countdown is.
-3. In the **Prints** row, choose how many prints each group normally gets, or **Don't print**. One sheet is the least: 1 print, or 2 strips.
+2. In the **Each group** panel on the right, choose how many photos each group gets and how long the countdown is.
+3. In the same panel, choose how many prints each group normally gets, or **Don't print**. One sheet is the least: 1 print, or 2 strips.
 4. Leave **Guests can start it themselves** ticked if nobody is running the booth. Untick it if a helper will click **Start Photos** for each group.
 
 Guests start a group by tapping the guest screen. The space bar starts one too, which is what many USB buttons and presenter remotes send.
@@ -192,11 +192,11 @@ First, set up the camera:
 
 | # | Do this | You should see |
 |---|---|---|
-| 1 | Turn the camera on and open the app | Connected, with your camera's name and battery level. No orange SIMULATED CAMERA label |
+| 1 | Turn the camera on and open the app | Connected, with your camera's name and battery level. A green dot beside it. Orange means the simulated camera |
 | 2 | Click **Start Photos** and wave at the camera | Smooth live view on both screens, with little delay |
 | 3 | Let the group finish | The camera fires after each countdown, without anyone touching it |
 | 4 | Look under **Last photo** | Pixel size matching your camera's full resolution, and the time since the shutter was told to fire |
-| 5 | Click **Open Photos Folder** | The photos, named by group |
+| 5 | Click **Open Folder** | The photos, named by group |
 | 6 | Press the camera's own shutter button | That photo appears and saves too |
 | 7 | Run 7 groups of 3 in a row | 21 files, none missing |
 | 8 | Unplug the cable during a countdown, then plug it back in | Guests see "One moment, please", then the group carries on with a new countdown |
@@ -217,7 +217,7 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | 2 | Look at the moving picture | A family waving smoothly, at about 30 frames per second |
 | 3 | Tap or click the guest screen, then compare the two pictures | A group starts. Words read normally on your screen and backwards on the guest screen. That is the mirror effect |
 | 4 | Let the group finish without touching anything | 3 countdowns, 3 photos, then the finished strip, then the welcome screen |
-| 5 | Click **Open Photos Folder** | Group 001 photo 1, 2 and 3 |
+| 5 | Click **Open Folder** | Group 001 photo 1, 2 and 3 |
 | 6 | Connect a second screen and pick it under **Guest screen** | The guest view fills that screen, with no menu bar |
 | 7 | Click **Swap Screens** | The two views trade places |
 | 8 | Unplug the second screen | Your controls stay usable, and nothing covers them |
@@ -241,7 +241,7 @@ Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real p
 
 | # | Do this | You should see |
 |---|---|---|
-| 1 | Click **Settings > Printer > Printer Setup** and choose your printer | Its name in the **Prints** row |
+| 1 | Click **Settings > Printer > Printer Setup** and choose your printer | Its name under the print count |
 | 2 | Click **Print Test Page** | One page, with nothing important cut off |
 | 3 | Run a group | One print, with nobody touching anything |
 | 4 | Stand half behind the white line in a photo | The same half of you missing from the print |
@@ -253,6 +253,12 @@ Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real p
 | 10 | Print one page and one single photo from **Photo Backlog** | Both prints, and "Printed" counts that go up |
 
 Not every printer tells the Mac when it's out of paper. If step 6 shows no message, write down the printer's model.
+
+## How it looks
+
+The guest screen and the plain print use Living Hope's teal, grey and ivory, square corners, and the Montserrat and DM Sans fonts. All of that lives in `PhotoBooth/Screens/Brand.swift`, so one change there changes every guest screen. The Living Hope name and logo aren't shown, so the booth also suits weddings.
+
+The fonts are in `PhotoBooth/Fonts` with their licenses (SIL Open Font License). The design pass followed [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0.
 
 ## Change the code
 

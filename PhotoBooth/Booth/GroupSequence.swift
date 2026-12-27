@@ -79,7 +79,7 @@ final class GroupSequence {
         var forgetGroup = 60.0
     }
 
-    private static let cues = ["Everybody smile!", "Hands up!", "Now a silly one!", "Last one, big finish!"]
+    private static let cues = ["Everybody smile", "Hands up", "Now a silly one", "Your best pose"]
     private static let maxTries = 3
     static let maxExtras = 3
 
@@ -396,25 +396,29 @@ final class GroupSequence {
         case .welcome:
             // A photo taken with the operator's own Capture button.
             if case .photo(let image) = booth.screen {
-                return .photo(image, caption: nil, showsRetake: false, guide: nil)
+                return .photo(image, caption: nil, showsRetake: false, guide: nil, progress: nil)
             }
-            let detail = photoCount == 1 ? "We'll take a photo for you" : "We'll take \(photoCount) photos for you"
+            let photos = photoCount == 1 ? "We'll take a photo" : "We'll take \(photoCount) photos"
+            let prints = settings.copies > 0 && printMaker?.hasPrinter == true
+            let detail = photos + (!prints ? " for you" : photoCount == 1 ? " and print it" : " and print them")
             return .welcome(title: title, detail: settings.guestsCanStart ? detail : "Step in front of the camera",
-                            showsStart: settings.guestsCanStart)
+                            showsStart: settings.guestsCanStart, page: printMaker?.preview(chosen: settings.photos))
         case .pose(let photo):
             return .live(caption: failures > 0 ? "Let's try that one again" : cue(for: photo), number: nil,
-                         guide: printMaker?.guide(forPhoto: photo))
+                         guide: printMaker?.guide(forPhoto: photo), progress: progress(at: photo))
         case .counting(let photo, let left):
-            return .live(caption: nil, number: left, guide: printMaker?.guide(forPhoto: photo))
+            return .live(caption: "Look at the camera", number: left, guide: printMaker?.guide(forPhoto: photo),
+                         progress: progress(at: photo))
         case .taking(let photo):
-            return .live(caption: "Hold that smile!", number: nil, guide: printMaker?.guide(forPhoto: photo))
+            return .live(caption: "Hold that smile", number: nil, guide: printMaker?.guide(forPhoto: photo),
+                         progress: progress(at: photo))
         case .review(let photo):
-            return .photo(previews[photo], caption: "Looking great!", showsRetake: canRetake,
-                          guide: printMaker?.guide(forPhoto: photo))
+            return .photo(previews[photo], caption: canRetake ? "Keep this one?" : "Got it", showsRetake: canRetake,
+                          guide: printMaker?.guide(forPhoto: photo), progress: progress(at: photo))
         case .finished:
             return finishedScene
         case .making:
-            return .making
+            return .making(page: printMaker?.preview(chosen: settings.photos), photos: (1...photosInGroup).map { previews[$0] })
         }
     }
 
@@ -424,7 +428,7 @@ final class GroupSequence {
             let amount = PrintWords.amount(sheets: copiesSent, isStrip: groupIsStrip)
             let isOne = copiesSent == 1 && !groupIsStrip
             let more = groupIsStrip ? "Print 2 more strips" : "Print another copy"
-            return .finished(pictures: pictures, title: "Printing now!",
+            return .finished(pictures: pictures, title: "Printing now",
                              detail: isOne ? "Your print is on its way" : "\(amount) are on their way",
                              extraButton: canPrintExtra ? more : nil)
         }
@@ -432,13 +436,18 @@ final class GroupSequence {
             return .finished(pictures: pictures, title: "Your photos are saved",
                              detail: "Ask a team member for your print", extraButton: nil)
         }
-        return .finished(pictures: pictures, title: "All done!", detail: "Your photos are saved. Thank you!",
+        return .finished(pictures: pictures, title: "All done", detail: "Your photos are saved. Thank you",
                          extraButton: nil)
     }
 
+    private func progress(at photo: Int) -> GroupProgress? {
+        photosInGroup == 1 ? nil : GroupProgress(photos: (1...photosInGroup).map { previews[$0] }, current: photo)
+    }
+
     private func cue(for photo: Int) -> String {
-        let words = GroupSequence.cues[(photo - 1) % GroupSequence.cues.count]
-        return photosInGroup == 1 ? words : "\(words) Photo \(photo) of \(photosInGroup)"
+        // "Last one" would be wrong for a border with more than 4 photos.
+        if photo == photosInGroup, photosInGroup > 1 { return "Last one, big finish" }
+        return GroupSequence.cues[(photo - 1) % GroupSequence.cues.count]
     }
 
     /// One line for the operator. Nil when there is nothing special to say.

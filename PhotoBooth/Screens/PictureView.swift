@@ -12,6 +12,11 @@ final class PictureView: NSView {
     /// Sits inside the picture's layer, so it is mirrored along with the picture.
     private let guideLayer = CALayer()
 
+    /// Fills the whole view and trims what sticks out, instead of leaving gaps.
+    var fillsSpace = false {
+        didSet { pictureLayer.contentsGravity = fillsSpace ? .resizeAspectFill : .resizeAspect }
+    }
+
     /// Flips the picture left to right, like a mirror.
     var isMirrored = false {
         didSet { if isMirrored != oldValue { arrangePicture() } }
@@ -34,7 +39,7 @@ final class PictureView: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.backgroundColor = Brand.dark.cgColor
         layer?.masksToBounds = true
         pictureLayer.contentsGravity = .resizeAspect
         guideLayer.contentsGravity = .resizeAspect

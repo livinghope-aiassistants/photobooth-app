@@ -89,8 +89,7 @@ final class PrintLayout: @unchecked Sendable {
         guard let context = PrintLayout.makeContext(width: page.width, height: page.height, isSolid: true) else { return nil }
         let whole = CGRect(x: 0, y: 0, width: page.width, height: page.height)
         let isPlain = border == nil
-        context.setFillColor(isPlain ? CGColor(srgbRed: 0.06, green: 0.22, blue: 0.24, alpha: 1)
-                                     : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setFillColor(isPlain ? Brand.ivory.cgColor : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(whole)
 
         for (window, photo) in zip(windows, photos) {
@@ -112,6 +111,19 @@ final class PrintLayout: @unchecked Sendable {
             context.draw(border, in: whole)
         } else {
             drawFooter(title: title, day: day, in: context)
+        }
+        return context.makeImage()
+    }
+
+    /// The page with see-through photo spots, for the guest screen.
+    func emptyPage(title: String, day: String) -> CGImage? {
+        if let border { return border }
+        guard let context = PrintLayout.makeContext(width: page.width, height: page.height, isSolid: false) else { return nil }
+        context.setFillColor(Brand.ivory.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: page.width, height: page.height))
+        drawFooter(title: title, day: day, in: context)
+        for window in windows {
+            context.clear(CGRect(x: window.minX, y: CGFloat(page.height) - window.maxY, width: window.width, height: window.height))
         }
         return context.makeImage()
     }
@@ -159,16 +171,16 @@ final class PrintLayout: @unchecked Sendable {
         let room = CGFloat(page.height) - bottomOfPhotos
         let width = CGFloat(page.width) * 0.88
         let isStrip = page == .strip
-        let gold = CGColor(srgbRed: 1, green: 0.85, blue: 0.54, alpha: 1)
-        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        drawLine(title, size: room * (isStrip ? 0.24 : 0.42), maxWidth: width, middle: room * 0.60, color: gold, in: context)
-        drawLine(day, size: room * (isStrip ? 0.12 : 0.20), maxWidth: width, middle: room * 0.24, color: white, in: context)
+        drawLine(title, size: room * (isStrip ? 0.24 : 0.42), maxWidth: width, middle: room * 0.60,
+                 face: .display, color: Brand.teal.cgColor, in: context)
+        drawLine(day, size: room * (isStrip ? 0.12 : 0.20), maxWidth: width, middle: room * 0.24,
+                 face: .text, color: Brand.grey.cgColor, in: context)
     }
 
     private func drawLine(_ text: String, size: CGFloat, maxWidth: CGFloat, middle: CGFloat,
-                          color: CGColor, in context: CGContext) {
+                          face: Brand.Face, color: CGColor, in context: CGContext) {
         func line(_ size: CGFloat) -> (CTLine, CGFloat) {
-            let font = CTFontCreateWithName("AvenirNext-Bold" as CFString, size, nil)
+            let font = Brand.font(face, size) as CTFont
             let attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): color

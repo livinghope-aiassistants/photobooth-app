@@ -27,7 +27,7 @@ final class ScreenTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
 
         // Check the normal size and the smallest size the window allows.
-        for size in [NSSize(width: 1180, height: 760), window.contentMinSize] {
+        for size in [NSSize(width: 1180, height: 780), window.contentMinSize] {
             window.setContentSize(size)
             content.layoutSubtreeIfNeeded()
             print("LAYOUT window \(content.bounds.size)")
@@ -35,7 +35,7 @@ final class ScreenTests: XCTestCase {
             let views = allSubviews(of: content)
             let buttons = views.compactMap { $0 as? NSButton }
             for title in ["Capture", "Start Photos", "Pause Booth", "New Session", "Connect Camera",
-                          "Swap Screens", "Hide Guest Screen", "Open Photos Folder",
+                          "Swap Screens", "Hide Guest Screen", "Open Folder",
                           "Guests can start it themselves", "Photo Backlog", "Settings", "Update Available",
                           "Print Last Again"] {
                 let button = try XCTUnwrap(buttons.first { $0.title == title }, "\(title) is missing")
@@ -88,6 +88,8 @@ final class ScreenTests: XCTestCase {
         let image = try XCTUnwrap(TestPicture.makeFrame(seconds: 1))
         let strip = try XCTUnwrap(PrintLayout.plain(photos: 3).compose(photos: [image], title: "Test", day: "Today"))
         let sideways = try XCTUnwrap(PrintLayout.plain(photos: 1).compose(photos: [image], title: "Test", day: "Today"))
+        let page = try preview(photos: 3)
+        let four = GroupProgress(photos: [image, image, nil, nil], current: 3)
         let view = GuestView()
         var taps = 0
         var retakes = 0
@@ -96,18 +98,20 @@ final class ScreenTests: XCTestCase {
         let long = "The Living Hope Daddy Daughter Date Night And Dessert Party"
         let scenes: [GuestScene] = [
             .waiting,
-            .welcome(title: "Spring Banquet", detail: "We'll take 3 photos for you", showsStart: true),
-            .welcome(title: long, detail: "We'll take 3 photos for you", showsStart: true),
-            .live(caption: "Last one, big finish! Photo 4 of 4", number: nil, guide: image),
-            .live(caption: nil, number: 10, guide: image),
-            .photo(image, caption: "Looking great!", showsRetake: true, guide: image),
-            .making,
-            .finished(pictures: [image], title: "All done!", detail: "Your photos are saved. Thank you!", extraButton: nil),
+            .welcome(title: "Spring Banquet", detail: "We'll take 3 photos for you", showsStart: true, page: page),
+            .welcome(title: long, detail: "We'll take 3 photos for you", showsStart: true, page: page),
+            .live(caption: "Let's try that one again", number: nil, guide: image, progress: four),
+            .live(caption: "Look at the camera", number: 10, guide: image, progress: four),
+            .photo(image, caption: "Keep this one?", showsRetake: true, guide: image, progress: four),
+            .photo(image, caption: "Got it", showsRetake: false, guide: nil, progress: nil),
+            .making(page: page, photos: [image, image, nil]),
+            .making(page: nil, photos: []),
+            .finished(pictures: [image], title: "All done", detail: "Your photos are saved. Thank you", extraButton: nil),
             .finished(pictures: [image, image, image, image], title: "Your photos are saved",
                       detail: "Ask a team member for your print", extraButton: nil),
-            .finished(pictures: [strip], title: "Printing now!", detail: "2 copies are on their way",
+            .finished(pictures: [strip], title: "Printing now", detail: "2 copies are on their way",
                       extraButton: "Print another copy"),
-            .finished(pictures: [sideways], title: "Printing now!", detail: "Your copy is on its way",
+            .finished(pictures: [sideways], title: "Printing now", detail: "Your copy is on its way",
                       extraButton: "Print another copy")
         ]
         for size in [NSSize(width: 1280, height: 720), NSSize(width: 1920, height: 1080), NSSize(width: 720, height: 1280)] {
@@ -117,7 +121,7 @@ final class ScreenTests: XCTestCase {
                 view.layoutSubtreeIfNeeded()
                 let shown = view.subviews.filter { !$0.isHidden }
                 // The big picture sits behind the words. Everything else needs its own space.
-                let words = shown.filter { !($0 is PictureView) || $0.frame.width < view.bounds.width - 1 }
+                let words = shown.filter { !($0 is BandView) && (!($0 is PictureView) || $0.frame.width < view.bounds.width - 1) }
                 for item in shown {
                     XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(item.frame),
                                   "\(item) is cut off at \(size): \(item.frame)")
@@ -132,16 +136,16 @@ final class ScreenTests: XCTestCase {
         }
 
         view.setFrameSize(NSSize(width: 1280, height: 720))
-        view.show(.welcome(title: "Test", detail: "Test", showsStart: true))
+        view.show(.welcome(title: "Test", detail: "Test", showsStart: true, page: nil))
         view.layoutSubtreeIfNeeded()
         view.touched(at: NSPoint(x: 640, y: 360))
         XCTAssertEqual(taps, 1)
 
-        view.show(.photo(image, caption: "Looking great!", showsRetake: true, guide: image))
+        view.show(.photo(image, caption: "Keep this one?", showsRetake: true, guide: image, progress: nil))
         view.layoutSubtreeIfNeeded()
         view.touched(at: NSPoint(x: 640, y: 100))
         XCTAssertEqual(retakes, 0, "Only the button takes the photo again")
-        let button = try XCTUnwrap(view.subviews.compactMap { $0 as? PillView }.first { $0.text == "Take it again" })
+        let button = try XCTUnwrap(view.subviews.compactMap { $0 as? BlockView }.first { $0.text == "Take it again" })
         view.touched(at: NSPoint(x: button.frame.midX, y: button.frame.midY))
         XCTAssertEqual(retakes, 1)
         XCTAssertEqual(taps, 1)
@@ -150,10 +154,21 @@ final class ScreenTests: XCTestCase {
         view.onExtraCopy = { extras += 1 }
         view.show(.finished(pictures: [strip], title: "Test", detail: "Test", extraButton: "Print another copy"))
         view.layoutSubtreeIfNeeded()
-        let more = try XCTUnwrap(view.subviews.compactMap { $0 as? PillView }.first { $0.text == "Print another copy" })
+        let more = try XCTUnwrap(view.subviews.compactMap { $0 as? BlockView }.first { $0.text == "Print another copy" })
         view.touched(at: NSPoint(x: more.frame.midX, y: more.frame.midY))
         XCTAssertEqual(extras, 1)
         XCTAssertEqual(taps, 1)
+    }
+
+    private func preview(photos: Int) throws -> PagePreview {
+        let layout = PrintLayout.plain(photos: photos)
+        return PagePreview(image: try XCTUnwrap(layout.emptyPage(title: "Spring Banquet", day: "December 27, 2026")),
+                           windows: layout.windows)
+    }
+
+    func testBrandFontsTravelWithTheApp() {
+        XCTAssertTrue(Brand.areFontsReady)
+        for face in Brand.Face.allCases { XCTAssertEqual(Brand.font(face, 20).fontName, face.rawValue) }
     }
 
     func testSimulatedPhotoIsFullSizeAndPreviewIsSmall() throws {

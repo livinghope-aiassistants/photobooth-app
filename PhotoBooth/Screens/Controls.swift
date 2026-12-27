@@ -14,7 +14,7 @@ final class ActionButton: NSButton {
         controlSize = .large
         target = self
         action = #selector(clicked(_:))
-        if isMain { bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1) }
+        if isMain { bezelColor = Brand.teal }
     }
 
     @objc private func clicked(_ sender: Any?) { work() }
@@ -30,7 +30,7 @@ enum Make {
         return label
     }
 
-    static func row(_ views: [NSView], spacing: CGFloat = 10) -> NSStackView {
+    static func row(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
         let row = NSStackView(views: views)
         row.spacing = spacing
         return row
@@ -43,7 +43,7 @@ enum Make {
         return view
     }
 
-    static func column(_ views: [NSView], spacing: CGFloat = 10) -> NSStackView {
+    static func column(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
         let column = NSStackView(views: views)
         column.orientation = .vertical
         column.alignment = .leading
@@ -62,6 +62,7 @@ enum Make {
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = title
         window.isReleasedWhenClosed = false
+        window.backgroundColor = Brand.dark
         window.contentMinSize = smallest
         // Marks windows where the space bar should not start a group.
         window.identifier = NSUserInterfaceItemIdentifier("tool")
@@ -135,7 +136,7 @@ final class CardItem: NSCollectionViewItem {
         view = NSView()
         view.wantsLayer = true
         view.layer?.cornerRadius = 8
-        name.font = .systemFont(ofSize: 13, weight: .semibold)
+        name.font = .systemFont(ofSize: 13, weight: .medium)
         name.lineBreakMode = .byTruncatingTail
         detail.font = .systemFont(ofSize: 11)
         detail.lineBreakMode = .byTruncatingTail
@@ -153,9 +154,9 @@ final class CardItem: NSCollectionViewItem {
             picture.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
             picture.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
             picture.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            picture.bottomAnchor.constraint(equalTo: name.topAnchor, constant: -6),
-            name.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            name.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
+            picture.bottomAnchor.constraint(equalTo: name.topAnchor, constant: -8),
+            name.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            name.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             detail.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 2),
             detail.leadingAnchor.constraint(equalTo: name.leadingAnchor),
             detail.trailingAnchor.constraint(equalTo: name.trailingAnchor),
@@ -173,7 +174,7 @@ final class CardItem: NSCollectionViewItem {
     private func updateHighlight() {
         view.layer?.backgroundColor = NSColor(white: 1, alpha: isSelected ? 0.16 : 0.05).cgColor
         view.layer?.borderWidth = isSelected ? 2 : 0
-        view.layer?.borderColor = NSColor(srgbRed: 0x5F / 255, green: 0xC3 / 255, blue: 0xCE / 255, alpha: 1).cgColor
+        view.layer?.borderColor = Brand.teal.cgColor
     }
 
     func show(_ file: URL?, from thumbnails: Thumbnails) {
@@ -197,9 +198,9 @@ final class CardGrid: NSScrollView {
         super.init(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
         let layout = NSCollectionViewFlowLayout()
         layout.itemSize = cardSize
-        layout.minimumInteritemSpacing = 10
-        layout.minimumLineSpacing = 10
-        layout.sectionInset = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        layout.minimumInteritemSpacing = 8
+        layout.minimumLineSpacing = 8
+        layout.sectionInset = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
         cards.collectionViewLayout = layout
         cards.isSelectable = true
         cards.backgroundColors = [.clear]

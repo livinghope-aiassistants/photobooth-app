@@ -11,36 +11,32 @@ final class GuestView: NSView {
     var onRetake: (() -> Void)?
     var onExtraCopy: (() -> Void)?
 
-    private let background = CAGradientLayer()
+    /// The camera's picture. Nothing covers it except the countdown, in a corner.
     private let picture = PictureView()
-    private let title = GuestView.label(design: .rounded, weight: .heavy)
-    private let detail = GuestView.label(design: .default, weight: .semibold)
-    private let number = GuestView.label(design: .rounded, weight: .heavy)
-    private let startButton = PillView(text: "Tap to start", fill: GuestView.gold, ink: GuestView.deepTeal)
-    private let retakeButton = PillView(text: "Take it again", fill: GuestView.gold, ink: GuestView.deepTeal)
-    private let extraButton = PillView(text: "", fill: GuestView.gold, ink: GuestView.deepTeal)
-    private let caption = PillView(text: "", fill: GuestView.deepTeal, ink: .white)
+    /// Solid color behind the words under the picture
+    private let band = BandView()
+    private let page = PagePreviewView()
+    private let title = GuestView.label()
+    private let detail = GuestView.label()
+    private let caption = GuestView.label()
+    private let number = BlockView(text: "", fill: Brand.teal, ink: .white)
+    private let startButton = BlockView(text: "Tap to start", fill: Brand.ivory, ink: Brand.grey)
+    private let retakeButton = BlockView(text: "Take it again", fill: Brand.ivory, ink: Brand.grey)
+    private let extraButton = BlockView(text: "", fill: Brand.ivory, ink: Brand.grey)
+    /// Finished pictures, or one small frame for each photo in the group.
     private var thumbnails: [PictureView] = []
+    private var frames: [PictureView] = []
     private var scene = GuestScene.waiting
 
-    private static let deepTeal = NSColor(srgbRed: 0x10 / 255, green: 0x38 / 255, blue: 0x3E / 255, alpha: 1)
-    private static let teal = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
-    private static let gold = NSColor(srgbRed: 0xFF / 255, green: 0xD9 / 255, blue: 0x8A / 255, alpha: 1)
+    private var fixedViews: [NSView] {
+        [picture, band, page, title, detail, caption, number, startButton, retakeButton, extraButton]
+    }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 450))
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        background.colors = [GuestView.deepTeal.cgColor, GuestView.teal.cgColor]
-        layer?.addSublayer(background)
-
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.7)
-        shadow.shadowBlurRadius = 24
-        number.wantsLayer = true
-        number.shadow = shadow
-
-        for view in [picture, title, detail, number, startButton, caption, retakeButton, extraButton] { addSubview(view) }
+        // Later ones sit on top of earlier ones.
+        for view in fixedViews { addSubview(view) }
         show(.waiting)
     }
 
@@ -52,7 +48,11 @@ final class GuestView: NSView {
     // MARK: - Showing things
 
     func showFrame(_ image: CGImage) {
-        if case .live = scene { picture.image = image }
+        switch scene {
+        case .live: picture.image = image
+        case .welcome: page.showFrame(image)
+        default: break
+        }
     }
 
     func show(_ newScene: GuestScene) {
@@ -60,73 +60,107 @@ final class GuestView: NSView {
         if case .live = scene { wasLive = true } else { wasLive = false }
         scene = newScene
 
-        for view in [picture, title, detail, number, startButton, caption, retakeButton, extraButton] {
-            view.isHidden = true
-        }
-        var photos: [CGImage] = []
+        for view in fixedViews { view.isHidden = true }
+        var finished: [CGImage] = []
+        var progress: GroupProgress?
+        var isCamera = false
 
         switch newScene {
         case .waiting:
-            title.stringValue = "One moment, please"
-            detail.stringValue = "We're getting everything ready for your photo."
-            title.isHidden = false
-            detail.isHidden = false
+            showWords("One moment, please", "We're getting everything ready for your photo")
 
-        case .welcome(let name, let words, let showsStart):
-            title.stringValue = name
-            detail.stringValue = words
-            title.isHidden = false
-            detail.isHidden = false
+        case .welcome(let name, let words, let showsStart, let preview):
+            showWords(name, words)
             startButton.isHidden = !showsStart
+            showPage(preview)
 
-        case .live(let words, let count, let guide):
+        case .live(let words, let count, let guide, let group):
+            isCamera = true
+            progress = group
             // Guests expect a mirror while they pose.
             picture.isMirrored = true
             if !wasLive { picture.image = nil }
             picture.guide = guide
-            picture.isHidden = false
-            setCaption(words)
-            number.stringValue = count.map(String.init) ?? ""
+            caption.stringValue = words ?? ""
+            number.text = count.map(String.init) ?? ""
             number.isHidden = count == nil
 
-        case .photo(let image, let words, let showsRetake, let guide):
+        case .photo(let image, let words, let showsRetake, let guide, let group):
+            isCamera = true
+            progress = group
             // The finished photo is shown the right way round.
             picture.isMirrored = false
             picture.image = image
             picture.guide = image == nil ? nil : guide
-            picture.isHidden = false
-            setCaption(words)
+            caption.stringValue = words ?? ""
             retakeButton.isHidden = !showsRetake
 
-        case .making:
-            title.stringValue = "Making your photo"
-            detail.stringValue = "Just a few seconds"
-            title.isHidden = false
-            detail.isHidden = false
+        case .making(let preview, let photos):
+            showWords("Making your page", "Just a few seconds")
+            showPage(preview)
+            page.showPhotos(photos)
 
         case .finished(let images, let heading, let words, let extra):
-            title.stringValue = heading
-            detail.stringValue = words
-            title.isHidden = false
-            detail.isHidden = false
+            showWords(heading, words)
             extraButton.text = extra ?? ""
             extraButton.isHidden = extra == nil
-            photos = images
+            finished = images
         }
 
-        thumbnails.forEach { $0.removeFromSuperview() }
-        thumbnails = photos.map { image in
+        picture.isHidden = !isCamera
+        caption.isHidden = !isCamera || caption.stringValue.isEmpty
+        layer?.backgroundColor = (isCamera ? Brand.dark : Brand.teal).cgColor
+        band.isHidden = !isCamera
+
+        thumbnails = replace(thumbnails, with: finished)
+        showFrames(progress)
+        needsLayout = true
+    }
+
+    private func showWords(_ heading: String, _ words: String) {
+        title.stringValue = heading
+        detail.stringValue = words
+        title.isHidden = false
+        detail.isHidden = false
+    }
+
+    private func showPage(_ preview: PagePreview?) {
+        guard let preview else { return }
+        page.show(preview)
+        page.isHidden = false
+    }
+
+    private func replace(_ old: [PictureView], with images: [CGImage]) -> [PictureView] {
+        old.forEach { $0.removeFromSuperview() }
+        return images.map { image in
             let view = PictureView()
             view.image = image
             addSubview(view)
             return view
         }
-        needsLayout = true
     }
 
-    private func setCaption(_ words: String?) {
-        caption.text = words ?? ""
-        caption.isHidden = words == nil
+    /// Small frames that fill up as photos are taken, so guests can see how many
+    /// are left without reading.
+    private func showFrames(_ progress: GroupProgress?) {
+        let count = progress?.photos.count ?? 0
+        if frames.count != count {
+            frames.forEach { $0.removeFromSuperview() }
+            frames = (0..<count).map { _ in
+                let frame = PictureView()
+                frame.fillsSpace = true
+                frame.layer?.backgroundColor = Brand.grey.cgColor
+                addSubview(frame)
+                return frame
+            }
+        }
+        guard let progress else { return }
+        for (index, frame) in frames.enumerated() {
+            let isCurrent = index + 1 == progress.current
+            frame.image = progress.photos[index]
+            frame.layer?.borderColor = (isCurrent ? Brand.ivory : NSColor(white: 1, alpha: 0.35)).cgColor
+            frame.layer?.borderWidth = isCurrent ? 4 : progress.photos[index] == nil ? 2 : 0
+        }
     }
 
     // MARK: - Arranging things
@@ -138,94 +172,109 @@ final class GuestView: NSView {
     /// touchscreen and a big TV.
     override func layout() {
         super.layout()
-        let width = bounds.width
-        let height = bounds.height
-        let unit = min(height, width * 0.7)
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        background.frame = bounds
-        CATransaction.commit()
-        picture.frame = bounds
-
+        let unit = min(bounds.height, bounds.width * 0.7)
+        arrangeCamera(unit: unit)
         arrangeWords(unit: unit)
-
-        number.font = GuestView.font(unit * 0.55, .rounded, .heavy)
-        let numberHeight = number.sizeThatFits(NSSize(width: width, height: 10_000)).height
-        number.frame = NSRect(x: 0, y: (height - numberHeight) / 2, width: width, height: numberHeight)
-
-        // The caption and the retake button share the bottom of the screen.
-        let captionSize = caption.size(fontSize: unit * 0.055)
-        let retakeSize = retakeButton.size(fontSize: unit * 0.055)
-        let bottom = height - unit * 0.05
-        let buttonGap = unit * 0.03
-        let pair = captionSize.width + (retakeButton.isHidden ? 0 : buttonGap + retakeSize.width)
-        caption.frame = NSRect(x: (width - pair) / 2, y: bottom - captionSize.height,
-                               width: captionSize.width, height: captionSize.height)
-        retakeButton.frame = NSRect(x: caption.frame.maxX + buttonGap, y: bottom - retakeSize.height,
-                                    width: retakeSize.width, height: retakeSize.height)
     }
 
-    /// Stacks the title, the line under it and a button, with any finished pictures.
+    private func arrangeCamera(unit: CGFloat) {
+        let width = bounds.width
+        let isTall = bounds.height > width
+        let margin = unit * 0.06
+        let row = unit * 0.16
+        // On an upright screen, the frames get a row of their own.
+        let bandHeight = isTall && !frames.isEmpty ? row * 2 : row
+        let bandTop = bounds.height - bandHeight
+        picture.frame = NSRect(x: 0, y: 0, width: width, height: bandTop)
+        band.frame = NSRect(x: 0, y: bandTop, width: width, height: bandHeight)
+
+        caption.font = Brand.font(.text, unit * 0.055)
+        let words = caption.sizeThatFits(NSSize(width: width, height: 10_000))
+        caption.frame = NSRect(x: margin, y: bandTop + (row - words.height) / 2, width: words.width + 4, height: words.height)
+        let retake = retakeButton.size(fontSize: unit * 0.045)
+        retakeButton.frame = NSRect(x: caption.frame.maxX + unit * 0.04, y: bandTop + (row - retake.height) / 2,
+                                    width: retake.width, height: retake.height)
+
+        let count = CGFloat(frames.count)
+        let gap = unit * 0.02
+        let start = isTall ? margin : max(width * 0.55, retakeButton.isHidden ? caption.frame.maxX + margin : retakeButton.frame.maxX + margin)
+        let widest = (width - margin - start - gap * (count - 1)) / max(count, 1)
+        let frameWidth = min(unit * 0.13, widest)
+        let frameHeight = frameWidth / 1.5
+        for (index, frame) in frames.enumerated() {
+            let fromRight = CGFloat(frames.count - 1 - index) * (frameWidth + gap)
+            frame.frame = NSRect(x: isTall ? margin + CGFloat(index) * (frameWidth + gap) : width - margin - frameWidth - fromRight,
+                                 y: bounds.height - row + (row - frameHeight) / 2, width: frameWidth, height: frameHeight)
+        }
+
+        let side = unit * 0.34
+        let digits = number.size(fontSize: side * 0.8).width
+        number.frame = NSRect(x: 0, y: bandTop - side, width: max(side, digits), height: side)
+    }
+
+    /// Words on the left and the page on the right. On an upright screen, the page
+    /// goes above the words.
     private func arrangeWords(unit: CGFloat) {
         let width = bounds.width
         let height = bounds.height
-        let hasPictures = !thumbnails.isEmpty
-        let gap = unit * 0.05
+        let gap = unit * 0.04
         let button = extraButton.isHidden ? startButton : extraButton
-        let buttonSize = button.size(fontSize: unit * (hasPictures ? 0.055 : 0.075))
+        let hasPage = !page.isHidden || thumbnails.count == 1
+        let shape = page.isHidden
+            ? thumbnails.first?.image.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1.5
+            : page.pageSize.width / page.pageSize.height
+        let isBeside = hasPage && width > height
+        let left = width * 0.07
+        let room = isBeside ? width * 0.43 : width * 0.86
 
-        // The shape of the first picture. A photo is 1.5 times as wide as it is tall.
-        let shape = thumbnails.first?.image.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1.5
-        // A tall page on a wide screen goes beside the words, so it can be bigger.
-        let isBeside = thumbnails.count == 1 && shape < 1.2 && width > height
-        var column = NSRect(x: width * 0.07, y: 0, width: width * 0.86, height: height)
+        title.font = fittingFont(for: title.stringValue, size: unit * 0.12, width: room, height: height * 0.38)
+        detail.font = Brand.font(.text, unit * 0.05)
+        let titleHeight = title.sizeThatFits(NSSize(width: room, height: 10_000)).height
+        let detailHeight = detail.sizeThatFits(NSSize(width: room, height: 10_000)).height
+        let buttonSize = button.size(fontSize: unit * (hasPage && !extraButton.isHidden ? 0.05 : 0.065))
+        var words = titleHeight + gap * 0.6 + detailHeight
+        if !button.isHidden { words += gap * 1.6 + buttonSize.height }
+
+        var y = (height - words) / 2
         if isBeside {
-            let pageHeight = height * 0.88
-            let pageWidth = min(pageHeight * shape, width * 0.42)
-            let left = (width * 0.5 - pageWidth) / 2
-            thumbnails[0].frame = NSRect(x: left, y: (height - pageHeight) / 2, width: pageWidth, height: pageHeight)
-            column = NSRect(x: width * 0.5, y: 0, width: width * 0.45, height: height)
-        }
-
-        title.font = GuestView.font(unit * (hasPictures ? 0.10 : 0.13), .rounded, .heavy)
-        detail.font = GuestView.font(unit * 0.055, .default, .semibold)
-        // Shrink a long session name instead of letting it run off the screen.
-        let room = NSSize(width: column.width, height: 10_000)
-        while title.sizeThatFits(room).height > height * 0.34, let font = title.font, font.pointSize > 12 {
-            title.font = GuestView.font(font.pointSize * 0.9, .rounded, .heavy)
-        }
-        let titleHeight = title.sizeThatFits(room).height
-        let detailHeight = detail.sizeThatFits(room).height
-
-        var total = titleHeight + gap * 0.6 + detailHeight
-        if !button.isHidden { total += gap * 1.4 + buttonSize.height }
-
-        // Pictures above the words share whatever height the words leave.
-        let count = CGFloat(max(thumbnails.count, 1))
-        let pictureGap = unit * 0.03
-        var pictureHeight: CGFloat = 0
-        if hasPictures && !isBeside {
-            let widest = (width * 0.88 - pictureGap * (count - 1)) / count
-            pictureHeight = min(widest / shape, height * 0.92 - total - gap)
-            total += pictureHeight + gap
-        }
-        var y = (height - total) / 2
-        if hasPictures && !isBeside {
+            // Center the page in the right half.
+            let pageHeight = min(height * 0.86, width * 0.38 / shape)
+            let frame = NSRect(x: width * 0.745 - pageHeight * shape / 2, y: (height - pageHeight) / 2,
+                               width: pageHeight * shape, height: pageHeight)
+            page.frame = frame
+            thumbnails.first?.frame = frame
+        } else if hasPage || !thumbnails.isEmpty {
+            let count = CGFloat(max(thumbnails.count, 1))
+            let between = unit * 0.02
+            let pictureHeight = min((room - between * (count - 1)) / count / shape, height * 0.9 - words - gap * 1.6)
+            y = (height - words - pictureHeight - gap * 1.6) / 2
             let pictureWidth = pictureHeight * shape
-            let row = pictureWidth * count + pictureGap * (count - 1)
+            page.frame = NSRect(x: left, y: y, width: pictureWidth, height: pictureHeight)
             for (index, view) in thumbnails.enumerated() {
-                view.frame = NSRect(x: (width - row) / 2 + CGFloat(index) * (pictureWidth + pictureGap), y: y,
-                                    width: pictureWidth, height: pictureHeight)
+                view.frame = NSRect(x: left + CGFloat(index) * (pictureWidth + between), y: y, width: pictureWidth, height: pictureHeight)
             }
-            y += pictureHeight + gap
+            y += pictureHeight + gap * 1.6
         }
-        title.frame = NSRect(x: column.minX, y: y, width: column.width, height: titleHeight)
+
+        title.frame = NSRect(x: left, y: y, width: room, height: titleHeight)
         y += titleHeight + gap * 0.6
-        detail.frame = NSRect(x: column.minX, y: y, width: column.width, height: detailHeight)
-        y += detailHeight + gap * 1.4
-        button.frame = NSRect(x: column.midX - buttonSize.width / 2, y: y,
-                              width: buttonSize.width, height: buttonSize.height)
+        detail.frame = NSRect(x: left, y: y, width: room, height: detailHeight)
+        y += detailHeight + gap * 1.6
+        button.frame = NSRect(x: left, y: y, width: buttonSize.width, height: buttonSize.height)
+    }
+
+    /// Shrinks a long event name until it fits, without ever splitting a word.
+    private func fittingFont(for text: String, size: CGFloat, width: CGFloat, height: CGFloat) -> NSFont {
+        var size = size
+        let words = text.split(separator: " ").map(String.init)
+        while size > 12 {
+            let font = Brand.font(.display, size)
+            let widest = words.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            title.font = font
+            if widest <= width - 6, title.sizeThatFits(NSSize(width: width, height: 10_000)).height <= height { break }
+            size *= 0.92
+        }
+        return Brand.font(.display, size)
     }
 
     // MARK: - Touches
@@ -257,26 +306,32 @@ final class GuestView: NSView {
 
     // MARK: - Helpers
 
-    private static func label(design: NSFontDescriptor.SystemDesign, weight: NSFont.Weight) -> NSTextField {
+    private static func label() -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: "")
-        label.alignment = .center
         label.textColor = .white
         label.isSelectable = false
-        label.font = font(20, design, weight)
         return label
-    }
-
-    fileprivate static func font(_ size: CGFloat, _ design: NSFontDescriptor.SystemDesign,
-                                 _ weight: NSFont.Weight) -> NSFont {
-        let base = NSFont.systemFont(ofSize: max(size, 8), weight: weight)
-        guard let descriptor = base.fontDescriptor.withDesign(design) else { return base }
-        return NSFont(descriptor: descriptor, size: base.pointSize) ?? base
     }
 }
 
-/// Words on a rounded background.
+/// A plain block of the brand's grey.
 @MainActor
-final class PillView: NSView {
+final class BandView: NSView {
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = Brand.grey.cgColor
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("BandView is only created in code")
+    }
+}
+
+/// Words on a solid block of color, with square corners like the rest of the brand.
+@MainActor
+final class BlockView: NSView {
 
     private let label = NSTextField(labelWithString: "")
 
@@ -297,19 +352,19 @@ final class PillView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("PillView is only created in code")
+        fatalError("BlockView is only created in code")
     }
 
-    /// Sets the size of the words and returns the room the whole pill needs.
+    /// Sets the size of the words and returns the room the whole block needs.
     func size(fontSize: CGFloat) -> NSSize {
-        label.font = .systemFont(ofSize: max(fontSize.rounded(), 8), weight: .bold)
+        label.font = Brand.font(.display, fontSize.rounded())
         let words = label.intrinsicContentSize
-        return NSSize(width: ceil(words.width + fontSize * 2.2), height: ceil(words.height + fontSize * 1.1))
+        needsLayout = true
+        return NSSize(width: ceil(words.width + fontSize * 1.8), height: ceil(words.height + fontSize * 0.9))
     }
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = bounds.height / 2
         let height = label.intrinsicContentSize.height
         label.frame = NSRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
     }

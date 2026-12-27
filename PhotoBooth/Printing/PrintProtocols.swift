@@ -25,6 +25,8 @@ protocol PrintMaker: AnyObject {
     func begin(chosen: Int)
     /// The picture that marks where the border falls, for one photo of this group.
     func guide(forPhoto photo: Int) -> CGImage?
+    /// The empty page, for guests to see before they start.
+    func preview(chosen: Int) -> PagePreview?
     /// Makes and saves the finished page. Nil means it could not be made.
     func finish(group: Int, photos: [CGImage?], done: @escaping @MainActor (CGImage?) -> Void)
     /// True if a printer has been chosen, even if it needs attention.
