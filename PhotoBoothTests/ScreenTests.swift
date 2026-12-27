@@ -55,6 +55,13 @@ final class ScreenTests: XCTestCase {
             XCTAssertEqual(pictures.count, 2)
             let live = pictures[0].convert(pictures[0].bounds, to: content)
             print("LAYOUT live view \(live)")
+            let start = try XCTUnwrap(buttons.first { $0.title == "Start Photos" })
+            XCTAssertEqual(start.convert(start.bounds, to: content).maxX, live.maxX, accuracy: 8,
+                           "The buttons should line up with the right edge of the picture")
+            let message = try XCTUnwrap(views.compactMap { $0 as? NSTextField }
+                .first { $0.stringValue == booth.message.text })
+            XCTAssertEqual(message.convert(message.bounds, to: content).width, live.width, accuracy: 8,
+                           "The message needs the full width")
             XCTAssertGreaterThan(live.width, content.bounds.width / 2)
             XCTAssertGreaterThan(live.height, content.bounds.height * 0.45)
         }

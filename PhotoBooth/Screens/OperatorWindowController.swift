@@ -325,6 +325,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         settingsRow.spacing = 12
         let buttonRow = NSStackView(views: [pauseButton, captureButton, startButton])
         buttonRow.spacing = 10
+        // Keep the row only as wide as its buttons, so it stays on the right.
+        buttonRow.setHuggingPriority(.required, for: .horizontal)
 
         let sidebar = NSStackView(views: [
             heading("Camera"), connectButton,
@@ -369,7 +371,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             picture.topAnchor.constraint(equalTo: top.bottomAnchor, constant: gap),
             picture.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
             picture.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: -gap),
-            picture.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -gap),
+            picture.bottomAnchor.constraint(equalTo: messageLabel.topAnchor, constant: -10),
             numberLabel.centerXAnchor.constraint(equalTo: picture.centerXAnchor),
             numberLabel.centerYAnchor.constraint(equalTo: picture.centerYAnchor),
 
@@ -378,8 +380,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             settingsRow.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -gap),
 
             messageLabel.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
-            messageLabel.trailingAnchor.constraint(equalTo: buttonRow.leadingAnchor, constant: -gap),
-            messageLabel.centerYAnchor.constraint(equalTo: buttonRow.centerYAnchor),
+            messageLabel.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
+            messageLabel.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -10),
+            // Room for two lines, so the picture doesn't jump when the words change.
+            messageLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 38),
 
             buttonRow.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
             buttonRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -gap),

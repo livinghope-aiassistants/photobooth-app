@@ -43,12 +43,27 @@ jobs:
           ditto -c -k --keepParent "$APP" PhotoBooth-app.zip
 
       - name: Open the app and photograph the screen
-        continue-on-error: true
         run: |
           open build/Build/Products/Release/PhotoBooth.app
           sleep 6
           pgrep -x PhotoBooth
-          screencapture -x screenshot.png
+          mkdir -p screenshots
+          screencapture -x screenshots/1-welcome.png || true
+
+      # Presses the space bar, like a USB start button, then checks that a whole
+      # group of simulated photos was saved without any more help.
+      - name: Run one group by itself
+        run: |
+          osascript -e 'tell application "System Events" to keystroke " "'
+          sleep 5
+          screencapture -x screenshots/2-countdown.png || true
+          sleep 5
+          screencapture -x screenshots/3-review.png || true
+          sleep 22
+          screencapture -x screenshots/4-finished.png || true
+          pgrep -x PhotoBooth
+          find "$HOME/Pictures" -name "Group*" | sort
+          test "$(find "$HOME/Pictures/Photo Booth Simulated" -name "Group 001 photo *.JPG" | wc -l)" -eq 3
 
       - uses: actions/upload-artifact@v4
         with:
@@ -58,6 +73,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshot
-          path: screenshot.png
+          name: screenshots
+          path: screenshots
           if-no-files-found: ignore
