@@ -12,6 +12,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     var onAddBorder: (() -> Void)?
     var onOpenBacklog: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onInstallUpdate: (() -> Void)?
 
     private let booth: BoothController
     private let sequence: GroupSequence
@@ -45,6 +46,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let borderMenu = NSPopUpButton()
     private let backlogButton = NSButton()
     private let settingsButton = NSButton()
+    /// Hidden until there is a newer version.
+    private let updateButton = NSButton()
     /// The files behind the border menu, in the same order.
     private var borders: [URL] = []
     private var currentBorder: URL?
@@ -247,6 +250,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         printerLabel.textColor = report.problem == nil && desk.hasPrinter ? .secondaryLabelColor : .systemOrange
     }
 
+    func showUpdate(_ release: Release?) {
+        updateButton.isHidden = release == nil
+    }
+
     /// Fills the border menu: no border, everything in the library, then Add Border.
     func showBorders(_ files: [URL], current: URL?) {
         borders = files
@@ -368,6 +375,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         onOpenBacklog?()
     }
 
+    @objc private func updateClicked(_ sender: Any?) {
+        onInstallUpdate?()
+    }
+
     @objc private func settingsClicked(_ sender: Any?) {
         onOpenSettings?()
     }
@@ -432,6 +443,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         borderMenu.action = #selector(borderMenuChanged(_:))
         borderMenu.widthAnchor.constraint(equalToConstant: 190).isActive = true
         set(up: backlogButton, title: "Photo Backlog", action: #selector(backlogClicked(_:)))
+        set(up: updateButton, title: "Update Available", action: #selector(updateClicked(_:)))
+        updateButton.isHidden = true
         set(up: settingsButton, title: "Settings", action: #selector(settingsClicked(_:)))
         printAgainMenu.target = self
         printAgainMenu.action = #selector(printAgainClicked(_:))
@@ -472,7 +485,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let top = NSStackView(views: [statusLabel, simulatedLabel, spacer, frameRateLabel])
         top.spacing = 16
-        let sessionRow = NSStackView(views: [heading("Session"), sessionMenu, newSessionButton, folderButton])
+        let sessionRow = NSStackView(views: [heading("Session"), sessionMenu, newSessionButton, folderButton, updateButton])
         sessionRow.spacing = 10
         // A long printer name is shortened with dots. Hover over it to read it all.
         printerLabel.lineBreakMode = .byTruncatingTail

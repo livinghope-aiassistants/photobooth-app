@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var desk: PrintDesk?
     private var backlog: BacklogWindowController?
     private var settingsWindow: SettingsWindowController?
+    private let updater = Updater()
     private var borderMaker: BorderMakerWindowController?
     /// Real and pretend sessions share one set of borders.
     private let borders = BorderLibrary(folder: SessionLibrary.defaultRoot(simulated: false).appendingPathComponent("Borders"))
@@ -91,6 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         operatorWindow.onAddBorder = { [weak self] in self?.addBorders() }
         operatorWindow.onOpenBacklog = { [weak self] in self?.openBacklog(nil) }
         operatorWindow.onOpenSettings = { [weak self] in self?.openSettings(nil) }
+        operatorWindow.onInstallUpdate = { [weak self] in self?.installUpdate() }
+        updater.onChange = { [weak self] in
+            guard let self else { return }
+            self.operatorWindow?.showUpdate(self.updater.available)
+            self.settingsWindow?.refresh()
+        }
         operatorWindow.onChooseSession = { [weak self] chosen in self?.open(named: chosen.folderName) }
         operatorWindow.onNewSession = { [weak self] in self?.askForNewSession() }
         displays.operatorWindow = operatorWindow.window
@@ -121,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         operatorWindow.showWindow(nil)
         displays.start()
         booth.connect()
+        updater.startChecking()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -261,7 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func settings() -> SettingsWindowController? {
         guard let desk else { return nil }
         if let settingsWindow { return settingsWindow }
-        let window = SettingsWindowController(library: borders, desk: desk)
+        let window = SettingsWindowController(library: borders, desk: desk, updater: updater)
+        window.onInstallUpdate = { [weak self] in self?.installUpdate() }
         window.onAddBorder = { [weak self] in self?.addBorders() }
         window.onMakeBorder = { [weak self] in self?.openBorderMaker() }
         window.onUseBorder = { [weak self] file in self?.useBorder(file) }
@@ -286,6 +295,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onKeep = { [weak self] border, name in self?.keepBorder(border, name: name) }
         borderMaker = window
         window.open()
+    }
+
+    // MARK: - Updates
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        settings()?.open(.updates)
+        Task { await updater.check() }
+    }
+
+    private func installUpdate() {
+        guard let release = updater.available, let sequence else { return }
+        guard !sequence.isRunning else {
+            Make.tell("A group is having photos taken", "Wait for them to finish, then update.")
+            return
+        }
+        let notes = release.notes.isEmpty ? "" : "What's new: \(release.notes.prefix(400))\n\n"
+        guard Make.confirm("Install version \(release.number)?",
+                           notes + "The booth pauses, closes and opens again by itself. Your photos and settings stay as they are.",
+                           yes: "Install and Reopen") else { return }
+        // A guest could have started a group while the question was open.
+        guard !sequence.isRunning else { return installUpdate() }
+        let wasPaused = sequence.isPaused
+        sequence.pause()
+        Task {
+            do {
+                try await updater.install(release)
+                Updater.reopen()
+            } catch {
+                if !wasPaused { sequence.resume() }
+                showProblem("The update didn't install", error)
+            }
+        }
     }
 
     // MARK: - Borders
@@ -404,6 +445,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         let settingsItem = appMenu.addItem(withTitle: "Settings...", action: #selector(openSettings(_:)), keyEquivalent: ",")
         settingsItem.target = self
+        let updateItem = appMenu.addItem(withTitle: "Check for Updates...", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
+        updateItem.target = self
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Hide Photo Booth",
                         action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")

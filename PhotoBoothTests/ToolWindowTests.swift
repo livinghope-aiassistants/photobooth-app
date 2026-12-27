@@ -167,12 +167,15 @@ final class ToolWindowTests: XCTestCase {
         let library = BorderLibrary(folder: root.appendingPathComponent("Borders"))
         try library.add(BorderCutter.cut(solid(1024, 1024), spots: .stripOfThree), name: "Snow")
         let keys = KeyKeeper(service: "com.churchlh.photobooth.tests.window")
-        let settings = SettingsWindowController(library: library, desk: desk, keys: keys)
+        let settings = SettingsWindowController(library: library, desk: desk, updater: Updater(), keys: keys)
         try checkFit(settings.window, titles: ["Add Border", "Make One with ChatGPT", "Open Borders Folder", "Move to Trash"])
         settings.select(.printer)
         try checkFit(settings.window, titles: ["Printer Setup", "Print Test Page", "Strip Setup", "Use the Same Settings"])
         settings.select(.chatGPT)
         try checkFit(settings.window, titles: ["Save Key", "Get a Key from OpenAI", "Remove Key"])
+
+        settings.select(.updates)
+        try checkFit(settings.window, titles: ["Check for Updates", "Install and Reopen", "See All Versions on GitHub"])
 
         let maker = BorderMakerWindowController(keys: keys)
         try checkFit(maker.window, titles: ["Make Border", "Use ChatGPT Website", "Add Border", "Keep Border"])

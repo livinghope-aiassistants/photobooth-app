@@ -10,15 +10,29 @@ The booth can run a group by itself: a guest starts it, it takes the photos, and
 
 You don't need Xcode for this. The Mac needs **macOS 14.2 or later**. Canon says cameras fail to connect on 14.0 and 14.1. To check, open the Apple menu and choose About This Mac.
 
-1. On that Mac, sign in to GitHub and open this repository.
-2. Click **Actions**, then the newest **Build Mac app** run with a green check mark.
-3. Scroll down to **Artifacts** and click **PhotoBooth-app**. An *artifact* is a file that GitHub made during the build.
-4. In Downloads, double-click the zip file until you see **PhotoBooth** (the app). There is a zip inside a zip, so you may need to do this twice.
+1. On that Mac, open this repository's [newest version](https://github.com/livinghope-aiassistants/photobooth-app/releases/latest).
+2. Under **Assets**, click **PhotoBooth-app.zip**. You don't need to sign in.
+3. Ignore the two **Source code** files. Those are the recipe, not the app.
+4. In Downloads, double-click the zip file until you see **PhotoBooth** (the app).
 5. Drag **PhotoBooth** into your **Applications** folder.
 6. Double-click it. The first time, macOS will probably block it, because the app isn't registered with Apple.
 7. If it's blocked, click Done or Cancel, not Move to Trash. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to PhotoBooth. You only do this once per version.
 
-If there's no artifact to download, it may have expired. Click **Actions > Build Mac app > Run workflow** to make a new one.
+## Update the app
+
+You only download by hand once. After that, the app checks GitHub when it opens and every 6 hours. When there's a newer version, **Update Available** appears at the top of the main window.
+
+1. Click it, read what's new, and click **Install and Reopen**.
+2. The app downloads the new version, checks it, swaps itself and opens again.
+
+You can also check yourself in **Settings > Updates**.
+
+- It never installs anything without your click, so nothing changes in the middle of an event. Update at least a day before an event, then run a test group.
+- Photos, sessions, borders and settings aren't touched. macOS may ask once for permission to use your saved OpenAI key.
+- The version you had before is kept in `~/Library/Application Support/Photo Booth/Previous version`.
+- If macOS stops the update, turn on Photo Booth in **System Settings > Privacy & Security > App Management**, then try again.
+
+Anyone who can change this repository's main branch can send code to every booth Mac. Use two-step sign-in on GitHub, and be careful who you add.
 
 ## Set up the second screen
 
@@ -256,7 +270,7 @@ You don't need this to run or test the app.
 2. Double-click `PhotoBooth.xcodeproj`.
 3. Press **Command + R** to run the app, or **Command + U** to run the tests.
 
-Each time code is pushed here, GitHub builds the app, runs the tests, then opens the app and checks that whole groups save and print by themselves. A green check mark means all of that worked.
+Each time code is pushed here, GitHub builds the app, runs the tests, then opens the app and checks that whole groups save and print by themselves. A green check mark means all of that worked. On the main branch, it then publishes the new version, so booths offer it as an update.
 
 ## How the code is organized
 
@@ -270,6 +284,7 @@ Each time code is pushed here, GitHub builds the app, runs the tests, then opens
 | `PhotoBooth/Printing` | Reads borders, makes the finished page and sends it to the printer |
 | `PhotoBooth/Borders` | The border library, cutting photo spots, and making borders with ChatGPT |
 | `PhotoBooth/Backlog` | Turns a session's folder back into groups to look at and reprint |
+| `PhotoBooth/Updates` | Checks GitHub for a newer version and installs it safely |
 | `PhotoBooth/Storage` | Makes the session folders, and names and saves photos without replacing any |
 | `PhotoBoothTests` | Automatic checks of the rules above |
 

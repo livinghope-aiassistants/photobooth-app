@@ -1,6 +1,6 @@
 import AppKit
 
-/// Settings, in three tabs: your borders, the printer and ChatGPT.
+/// Settings, in four tabs: your borders, the printer, ChatGPT and updates.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSCollectionViewDataSource, NSCollectionViewDelegate {
 
@@ -15,6 +15,9 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     /// Asks whether strips have printer settings of their own.
     var hasStripSetup: () -> Bool = { false }
 
+    var onInstallUpdate: (() -> Void)?
+
+    private let updater: Updater
     private let library: BorderLibrary
     private let desk: PrintDesk
     private let keys: KeyKeeper
@@ -33,14 +36,19 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     private let printerLabel = Make.label("", size: 15, weight: .semibold)
     private let stripLabel = Make.label("", weight: .semibold)
     private var forgetStripButton = NSButton()
+    private let versionLabel = Make.label("", size: 15, weight: .semibold)
+    private let updateLabel = Make.label("")
+    private var checkButton = NSButton()
+    private var installButton = NSButton()
     private let keyLabel = Make.label("", size: 15, weight: .semibold)
     /// Shows dots instead of letters, like a password box.
     private let keyField = NSSecureTextField()
     private var removeKeyButton = NSButton()
 
-    init(library: BorderLibrary, desk: PrintDesk, keys: KeyKeeper = KeyKeeper()) {
+    init(library: BorderLibrary, desk: PrintDesk, updater: Updater, keys: KeyKeeper = KeyKeeper()) {
         self.library = library
         self.desk = desk
+        self.updater = updater
         self.keys = keys
         let window = Make.window("Settings", width: 760, height: 560, smallest: NSSize(width: 700, height: 480))
         super.init(window: window)
@@ -48,6 +56,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         addTab("Borders", makeBordersTab())
         addTab("Printer", makePrinterTab())
         addTab("ChatGPT", makeChatTab())
+        addTab("Updates", makeUpdatesTab())
         window.setContentSize(NSSize(width: 760, height: 560))
         window.center()
         reload()
@@ -58,7 +67,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         fatalError("SettingsWindowController is only created in code")
     }
 
-    enum Tab: Int { case borders, printer, chatGPT }
+    enum Tab: Int { case borders, printer, chatGPT, updates }
 
     /// Picks a tab without bringing the window to the front.
     func select(_ tab: Tab) { tabs.selectTabViewItem(at: tab.rawValue) }
@@ -91,6 +100,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         } else {
             printerLabel.stringValue = "No printer chosen yet"
         }
+        refreshUpdates()
         let hasStrips = hasStripSetup()
         stripLabel.stringValue = hasStrips ? "Photo strips: their own settings" : "Photo strips: same settings as everything else"
         forgetStripButton.isEnabled = hasStrips
@@ -227,6 +237,42 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
             Make.label("No key? You can still make borders with your normal ChatGPT account. Go to Borders > Make One with "
                 + "ChatGPT, then click Use ChatGPT Website.", isDim: true)
         ])
+    }
+
+    private func makeUpdatesTab() -> NSView {
+        checkButton = ActionButton("Check for Updates") { [weak self] in
+            guard let updater = self?.updater else { return }
+            Task { await updater.check() }
+        }
+        installButton = ActionButton("Install and Reopen", isMain: true) { [weak self] in self?.onInstallUpdate?() }
+        let page = ActionButton("See All Versions on GitHub") {
+            if let address = URL(string: "https://github.com/livinghope-aiassistants/photobooth-app/releases") {
+                NSWorkspace.shared.open(address)
+            }
+        }
+        return topAligned([
+            versionLabel, updateLabel, Make.row([checkButton, installButton, page]),
+            Make.label("The app checks GitHub when it opens and every 6 hours. It never installs anything until you click, "
+                + "so it can't change in the middle of an event.", isDim: true),
+            Make.label("Your photos, sessions, borders and settings stay as they are. The version you had before is kept in "
+                + "your Library folder, under Application Support > Photo Booth > Previous version.", isDim: true)
+        ])
+    }
+
+    private func refreshUpdates() {
+        versionLabel.stringValue = "This is version \(Updater.currentNumber)"
+        switch updater.state {
+        case .idle: updateLabel.stringValue = "Not checked yet."
+        case .checking: updateLabel.stringValue = "Checking GitHub..."
+        case .upToDate: updateLabel.stringValue = "You have the newest version."
+        case .installing: updateLabel.stringValue = "Downloading and checking the new version..."
+        case .available(let release):
+            updateLabel.stringValue = "Version \(release.number) is ready." + (release.notes.isEmpty ? "" : "\n\(release.notes.prefix(400))")
+        case .failed(let words): updateLabel.stringValue = words
+        }
+        let isBusy = updater.state == .checking || updater.state == .installing
+        checkButton.isEnabled = !isBusy
+        installButton.isEnabled = updater.available != nil
     }
 
     private func saveKey() {

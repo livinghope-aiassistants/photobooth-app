@@ -45,6 +45,7 @@ jobs:
           -destination "generic/platform=macOS"
           -derivedDataPath build
           ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO
+          CURRENT_PROJECT_VERSION=${{ github.run_number }}
 
       - name: Check both chip types and package the app
         run: |
@@ -141,4 +142,75 @@ jobs:
         with:
           name: screenshots
           path: screenshots
+          if-no-files-found: ignore
+
+  # Every version of the main branch that passes all of the above is published, and
+  # the app offers it as an update. Its number is this run's number, and its notes
+  # are the message saved with the change. Other branches are never published.
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PhotoBooth-app
+      - name: Publish this version
+        run: |
+          git log -1 --format=%B > notes.txt
+          gh release create "build-${{ github.run_number }}" PhotoBooth-app.zip \
+            --target "$GITHUB_SHA" --title "Version ${{ github.run_number }}" --notes-file notes.txt --latest
+
+  # Installs a copy that thinks it is version 1, then clicks Update Available the
+  # way you would. If the update fails, the new version is hidden from booths.
+  try-update:
+    needs: publish
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PhotoBooth-app
+      - name: Update an old copy of the app
+        run: |
+          ditto -x -k PhotoBooth-app.zip /Applications
+          PLIST=/Applications/PhotoBooth.app/Contents/Info.plist
+          plutil -replace CFBundleVersion -string 1 "$PLIST"
+          codesign --force --deep --sign - /Applications/PhotoBooth.app
+          open /Applications/PhotoBooth.app
+          sleep 15
+          OLD=$(pgrep -x PhotoBooth)
+          osascript -e 'tell application "System Events" to tell process "PhotoBooth" to click (first button of (first window whose name starts with "Photo Booth:") whose name is "Update Available")' &
+          sleep 4
+          screencapture -x update-question.png || true
+          osascript -e 'tell application "System Events" to key code 36'
+          for try in $(seq 1 30); do
+            sleep 2
+            NEW=$(pgrep -x PhotoBooth || true)
+            if [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]; then break; fi
+          done
+          screencapture -x update-done.png || true
+          echo "Before: $OLD. After: $NEW"
+          test -n "$NEW" && test "$NEW" != "$OLD"
+          test "$(plutil -extract CFBundleVersion raw "$PLIST")" = "${{ github.run_number }}"
+          test -d "$HOME/Library/Application Support/Photo Booth/Previous version/PhotoBooth.app"
+      - name: Hide this version if updating failed
+        if: failure()
+        run: gh release edit "build-${{ github.run_number }}" --prerelease --latest=false
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-screenshots
+          path: update-*.png
           if-no-files-found: ignore
