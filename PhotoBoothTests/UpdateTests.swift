@@ -2,6 +2,25 @@ import CryptoKit
 import XCTest
 @testable import PhotoBooth
 
+/// Plays the part of GitHub when it has had too many questions.
+private final class BusyGitHub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: url == Release.latestFile ? 200 : 403, httpVersion: nil, headerFields: nil)
+        else { return }
+        let fingerprint = String(repeating: "a", count: 64)
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("""
+            {"tag_name":"build-999999","assets":[{"name":"PhotoBooth-app.zip","digest":"sha256:\(fingerprint)",
+            "browser_download_url":"\(Release.downloadsFolder)build-999999/PhotoBooth-app.zip"}]}
+            """.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 /// Checks updating with copies of the app in a temporary folder. The real app and
 /// the internet are never touched.
 final class UpdateTests: XCTestCase {
@@ -27,6 +46,15 @@ final class UpdateTests: XCTestCase {
         XCTAssertEqual(release.number, 9)
         XCTAssertEqual(release.notes, "New things")
         XCTAssertEqual(release.sha256, String(repeating: "a", count: 64))
+    }
+
+    @MainActor
+    func testABusyGitHubDoesNotHideAnUpdate() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BusyGitHub.self]
+        let updater = Updater(session: URLSession(configuration: configuration))
+        await updater.check()
+        XCTAssertEqual(updater.available?.number, 999_999)
     }
 
     func testAnythingUnexpectedIsRefused() {

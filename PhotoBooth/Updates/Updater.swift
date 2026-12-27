@@ -53,16 +53,23 @@ final class Updater {
         let before = state
         state = .checking
         do {
-            var request = URLRequest(url: Release.latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            guard let (data, response) = try? await session.data(for: request) else { throw UpdateProblem.offline }
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = Release(json: data) else {
-                throw UpdateProblem.notPublished
-            }
+            var release = try? await ask(Release.latest)
+            if release == nil { release = try await ask(Release.latestFile) }
+            guard let release else { throw UpdateProblem.notPublished }
             state = release.number > Updater.currentNumber ? .available(release) : .upToDate
         } catch {
             state = isQuiet ? before : .failed(error.localizedDescription)
         }
+    }
+
+    private func ask(_ address: URL) async throws -> Release {
+        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("application/vnd.github+json, application/octet-stream", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await session.data(for: request) else { throw UpdateProblem.offline }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let release = Release(json: data) else {
+            throw UpdateProblem.notPublished
+        }
+        return release
     }
 
     /// Downloads the new version, checks it and swaps it in. The caller reopens the app.

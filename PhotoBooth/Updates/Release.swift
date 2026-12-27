@@ -10,6 +10,10 @@ struct Release: Equatable {
     let sha256: String
 
     static let latest = URL(string: "https://api.github.com/repos/livinghope-aiassistants/photobooth-app/releases/latest")!
+    /// The same facts, in a small file published with each version. GitHub limits how
+    /// often everyone on one internet connection can ask the address above, together.
+    /// This one doesn't have that limit.
+    static let latestFile = URL(string: "https://github.com/livinghope-aiassistants/photobooth-app/releases/latest/download/version.json")!
     /// Downloads from anywhere else are refused.
     static let downloadsFolder = "https://github.com/livinghope-aiassistants/photobooth-app/releases/download/"
     static let fileName = "PhotoBooth-app.zip"

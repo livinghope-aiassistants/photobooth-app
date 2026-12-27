@@ -172,13 +172,23 @@ jobs:
           git log -1 --format=%B > notes.txt
           gh release create "build-${{ github.run_number }}" PhotoBooth-app.zip \
             --target "$GITHUB_SHA" --title "Version ${{ github.run_number }}" --notes-file notes.txt --latest
+          # The app reads this small file if GitHub is too busy to answer it directly.
+          for try in 1 2 3 4 5 6; do
+            gh api "repos/$GH_REPO/releases/tags/build-${{ github.run_number }}" \
+              -q '{tag_name, body, assets: [.assets[] | {name, digest, browser_download_url}]}' > version.json
+            if grep -q '"digest":"sha256:' version.json; then break; fi
+            sleep 5
+          done
+          cat version.json
+          grep -q '"digest":"sha256:' version.json
+          gh release upload "build-${{ github.run_number }}" version.json
 
   # Installs the version before this one, then clicks Update Available the way you
   # would. If the update fails, the new version is hidden from booths.
   try-update:
     needs: publish
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 85
     permissions:
       contents: write
     env:
@@ -201,7 +211,13 @@ jobs:
           # so the first check can fail through no fault of the app.
           for try in $(seq 1 16); do
             if osascript -e "$APP exists $BUTTON" 2>/dev/null | grep -q true; then break; fi
-            curl -s https://api.github.com/rate_limit | grep -m1 -A3 '"core"' | tr -d '\n'; echo
+            LIMIT=$(curl -s https://api.github.com/rate_limit)
+            LEFT=$(echo "$LIMIT" | plutil -extract resources.core.remaining raw - || echo 1)
+            RESET=$(echo "$LIMIT" | plutil -extract resources.core.reset raw - || echo 0)
+            WAIT=$((RESET - $(date +%s) + 2))
+            echo "Questions left at this address: $LEFT. More in $WAIT seconds."
+            # Versions before 37 have no other way to ask, so wait for the next hour.
+            if [ "$LEFT" = 0 ] && [ "$WAIT" -gt 0 ] && [ "$WAIT" -lt 3700 ]; then sleep "$WAIT"; fi
             osascript -e "$APP click menu item \"Check for Updates...\" of menu 1 of menu bar item 2 of menu bar 1" >/dev/null || true
             sleep 25
             osascript -e "$APP get value of every static text of window 1" 2>/dev/null || true
