@@ -48,7 +48,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     /// The files behind the border menu, in the same order.
     private var borders: [URL] = []
     private var currentBorder: URL?
-    private let printAgainButton = NSButton()
+    /// A "pull-down" menu: it always shows the same words, and choosing a line does it.
+    private let printAgainMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let groupCopiesLabel = NSTextField(labelWithString: "")
+    private let groupCopiesStepper = NSStepper()
     private let printerLabel = NSTextField(labelWithString: "")
 
     private var sessions: [BoothSession] = []
@@ -209,9 +212,28 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             photosMenu.selectItem(at: BoothSettings.photoChoices.firstIndex(of: sequence.settings.photos) ?? 0)
         }
 
+        let isStrip = sequence.printsStrips
+        let copyTitles = BoothSettings.copyChoices.map {
+            $0 == 0 ? "Don't print" : "Print " + PrintWords.amount(sheets: $0, isStrip: isStrip)
+        }
+        if copiesMenu.itemTitles != copyTitles {
+            copiesMenu.removeAllItems()
+            copiesMenu.addItems(withTitles: copyTitles)
+        }
         copiesMenu.selectItem(at: BoothSettings.copyChoices.firstIndex(of: sequence.settings.copies) ?? 0)
         borderMenu.isEnabled = canChange
-        printAgainButton.isEnabled = desk.lastPage != nil && desk.hasPrinter
+        let sheets = sequence.copiesForGroup
+        groupCopiesLabel.stringValue = "This group: "
+            + (sheets == 0 ? "no prints" : PrintWords.amount(sheets: sheets, isStrip: isStrip))
+        groupCopiesStepper.integerValue = sheets
+        groupCopiesStepper.isEnabled = sequence.canChangeCopies
+
+        let againTitles = ["Print Last Again"] + (1...10).map { PrintWords.amount(sheets: $0, isStrip: desk.lastIsStrip) }
+        if printAgainMenu.itemTitles != againTitles {
+            printAgainMenu.removeAllItems()
+            printAgainMenu.addItems(withTitles: againTitles)
+        }
+        printAgainMenu.isEnabled = desk.lastPage != nil && desk.hasPrinter
 
         let report = desk.printer.report
         if let name = desk.printer.name {
@@ -351,7 +373,13 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func printAgainClicked(_ sender: Any?) {
-        desk.printLast(copies: 1)
+        // Line 0 is the menu's own name, so line 1 means 1 sheet.
+        let sheets = printAgainMenu.indexOfSelectedItem
+        if sheets > 0 { desk.printLast(copies: sheets) }
+    }
+
+    @objc private func groupCopiesChanged(_ sender: Any?) {
+        sequence.setCopiesForGroup(groupCopiesStepper.integerValue)
     }
 
     @objc private func newSessionClicked(_ sender: Any?) {
@@ -405,11 +433,15 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         borderMenu.widthAnchor.constraint(equalToConstant: 190).isActive = true
         set(up: backlogButton, title: "Photo Backlog", action: #selector(backlogClicked(_:)))
         set(up: settingsButton, title: "Settings", action: #selector(settingsClicked(_:)))
-        set(up: printAgainButton, title: "Print Last Again", action: #selector(printAgainClicked(_:)))
-        copiesMenu.addItems(withTitles: BoothSettings.copyChoices.map {
-            $0 == 0 ? "Don't print" : $0 == 1 ? "Print 1 copy" : "Print \($0) copies"
-        })
-        countdownMenu.addItems(withTitles: BoothSettings.countdownChoices.map { "\($0) second countdown" })
+        printAgainMenu.target = self
+        printAgainMenu.action = #selector(printAgainClicked(_:))
+        groupCopiesStepper.minValue = 0
+        groupCopiesStepper.maxValue = Double(BoothSettings.copyChoices.last ?? 10)
+        groupCopiesStepper.valueWraps = false
+        groupCopiesStepper.target = self
+        groupCopiesStepper.action = #selector(groupCopiesChanged(_:))
+        groupCopiesStepper.setAccessibilityLabel("Prints for this group")
+        groupCopiesLabel.font = .systemFont(ofSize: 15, weight: .semibold)
         for menu in [photosMenu, countdownMenu, copiesMenu] {
             menu.target = self
             menu.action = #selector(settingsChanged(_:))
@@ -445,7 +477,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         // A long printer name is shortened with dots. Hover over it to read it all.
         printerLabel.lineBreakMode = .byTruncatingTail
         printerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderMenu, printAgainButton,
+        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderMenu, printAgainMenu,
                                            backlogButton, settingsButton, printerLabel])
         printRow.spacing = 10
         let settingsRow = NSStackView(views: [photosMenu, countdownMenu, guestsStartBox])
@@ -454,6 +486,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         buttonRow.spacing = 10
         // Keep the row only as wide as its buttons, so it stays on the right.
         buttonRow.setHuggingPriority(.required, for: .horizontal)
+        let groupCopiesRow = NSStackView(views: [groupCopiesLabel, groupCopiesStepper])
+        groupCopiesRow.spacing = 8
 
         let sidebar = NSStackView(views: [
             heading("Camera"), connectButton,
@@ -466,7 +500,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         sidebar.setCustomSpacing(20, after: connectButton)
         sidebar.setCustomSpacing(20, after: guestButton)
 
-        for view in [sessionRow, printRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, buttonRow] {
+        for view in [sessionRow, printRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, groupCopiesRow, buttonRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -514,6 +548,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             messageLabel.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -10),
             // Room for two lines, so the picture doesn't jump when the words change.
             messageLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 38),
+
+            groupCopiesRow.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
+            groupCopiesRow.centerYAnchor.constraint(equalTo: buttonRow.centerYAnchor),
+            groupCopiesRow.trailingAnchor.constraint(lessThanOrEqualTo: buttonRow.leadingAnchor, constant: -gap),
 
             buttonRow.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
             buttonRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -gap),

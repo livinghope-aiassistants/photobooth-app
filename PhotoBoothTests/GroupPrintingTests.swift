@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 private final class FakePrintMaker: PrintMaker {
     var count = 2
+    var strip = false
     var page: CGImage?
     var hasPrinter = true
     var works = true
@@ -18,6 +19,7 @@ private final class FakePrintMaker: PrintMaker {
     init(page: CGImage?) { self.page = page }
 
     func photoCount(chosen: Int) -> Int { count }
+    func isStrip(chosen: Int) -> Bool { strip }
     func begin(chosen: Int) {}
     func guide(forPhoto photo: Int) -> CGImage? { nil }
     func finish(group: Int, photos: [CGImage?], done: @escaping @MainActor (CGImage?) -> Void) {
@@ -81,6 +83,34 @@ final class GroupPrintingTests: XCTestCase {
         XCTAssertEqual(words(sequence).title, "Printing now!")
         try await waitUntil { sequence.stage == .welcome }
         XCTAssertEqual(maker.printed, [2])
+    }
+
+    @MainActor
+    func testOneGroupCanHaveMorePrintsThenItGoesBack() async throws {
+        let (sequence, maker) = try make(copies: 1)
+        maker.strip = true
+        sequence.setCopiesForGroup(3)
+        sequence.start()
+        // Someone else joins while the photos are being taken.
+        sequence.setCopiesForGroup(4)
+        try await waitUntil { sequence.stage == .finished }
+        XCTAssertEqual(maker.printed, [4])
+        if case .finished(_, _, let detail, let extra) = sequence.scene {
+            XCTAssertEqual(detail, "8 strips are on their way")
+            XCTAssertEqual(extra, "Print 2 more strips")
+        }
+        sequence.startOver()
+        XCTAssertEqual(sequence.copiesForGroup, 1)
+        XCTAssertEqual(sequence.settings.copies, 1)
+        sequence.start()
+        try await waitUntil { sequence.stage == .finished }
+        XCTAssertEqual(maker.printed, [4, 1])
+    }
+
+    func testAmountsAreInWordsPeopleUse() {
+        XCTAssertEqual(PrintWords.amount(sheets: 1, isStrip: true), "2 strips")
+        XCTAssertEqual(PrintWords.amount(sheets: 1, isStrip: false), "1 print")
+        XCTAssertEqual(PrintWords.amount(sheets: 5, isStrip: false), "5 prints")
     }
 
     @MainActor

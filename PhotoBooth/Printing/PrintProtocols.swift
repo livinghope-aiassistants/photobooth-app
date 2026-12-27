@@ -10,7 +10,8 @@ protocol PhotoPrinter: AnyObject {
     var report: PrinterReport { get }
     var onChange: (() -> Void)? { get set }
     /// Sends a 4 x 6 sheet. Returns false if the Mac would not accept it.
-    func send(_ sheet: CGImage, copies: Int, title: String) -> Bool
+    /// Strips can have printer settings of their own, so the printer cuts only them.
+    func send(_ sheet: CGImage, copies: Int, title: String, isStrip: Bool) -> Bool
 }
 
 /// What GroupSequence needs from whoever makes the prints.
@@ -18,6 +19,8 @@ protocol PhotoPrinter: AnyObject {
 protocol PrintMaker: AnyObject {
     /// How many photos the next group needs, given the operator's setting.
     func photoCount(chosen: Int) -> Int
+    /// True if the next group's page is a strip, which prints two to a sheet.
+    func isStrip(chosen: Int) -> Bool
     /// Fixes the layout for a new group.
     func begin(chosen: Int)
     /// The picture that marks where the border falls, for one photo of this group.

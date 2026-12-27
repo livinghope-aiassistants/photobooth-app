@@ -128,9 +128,11 @@ final class PrintLayout: @unchecked Sendable {
         return context.makeImage()
     }
 
+    static func isStrip(_ page: CGImage) -> Bool { page.width * 2 < page.height }
+
     /// What goes on the 4 x 6 paper. Strips print two at a time.
     static func sheet(for page: CGImage) -> CGImage? {
-        guard page.width * 2 < page.height else { return page }
+        guard isStrip(page) else { return page }
         guard let context = makeContext(width: page.width * 2, height: page.height, isSolid: true) else { return nil }
         for x in [0, page.width] {
             context.draw(page, in: CGRect(x: x, y: 0, width: page.width, height: page.height))

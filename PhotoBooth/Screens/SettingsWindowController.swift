@@ -10,6 +10,10 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     var onUseBorder: ((URL?) -> Void)?
     var onPrinterSetup: (() -> Void)?
     var onTestPage: (() -> Void)?
+    var onStripSetup: (() -> Void)?
+    var onForgetStripSetup: (() -> Void)?
+    /// Asks whether strips have printer settings of their own.
+    var hasStripSetup: () -> Bool = { false }
 
     private let library: BorderLibrary
     private let desk: PrintDesk
@@ -27,6 +31,8 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     private var useButton = NSButton()
     private var trashButton = NSButton()
     private let printerLabel = Make.label("", size: 15, weight: .semibold)
+    private let stripLabel = Make.label("", weight: .semibold)
+    private var forgetStripButton = NSButton()
     private let keyLabel = Make.label("", size: 15, weight: .semibold)
     /// Shows dots instead of letters, like a password box.
     private let keyField = NSSecureTextField()
@@ -85,6 +91,9 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         } else {
             printerLabel.stringValue = "No printer chosen yet"
         }
+        let hasStrips = hasStripSetup()
+        stripLabel.stringValue = hasStrips ? "Photo strips: their own settings" : "Photo strips: same settings as everything else"
+        forgetStripButton.isEnabled = hasStrips
         let hasKey = keys.hasKey
         keyLabel.stringValue = hasKey ? "A key is saved on this Mac." : "No key saved."
         removeKeyButton.isEnabled = hasKey
@@ -179,10 +188,22 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
             self?.refresh()
         }
         let test = ActionButton("Print Test Page") { [weak self] in self?.onTestPage?() }
+        let strips = ActionButton("Strip Setup") { [weak self] in
+            self?.onStripSetup?()
+            self?.refresh()
+        }
+        forgetStripButton = ActionButton("Use the Same Settings") { [weak self] in
+            self?.onForgetStripSetup?()
+            self?.refresh()
+        }
         return topAligned([
             printerLabel, Make.row([setUp, test]),
             Make.label("Printer Setup opens the normal Mac print window. Choose the printer, 4 x 6 paper and borderless "
-                + "if it's offered. The app remembers it all, so no window appears during an event.", isDim: true)
+                + "if it's offered. The app remembers it all, so no window appears during an event.", isDim: true),
+            stripLabel, Make.row([strips, forgetStripButton]),
+            Make.label("Two strips print side by side on one 4 x 6 sheet. If your printer can cut them apart, click Strip "
+                + "Setup and turn on its 2 inch cut there. Leave it off in Printer Setup, or it will cut 4 x 6 prints "
+                + "in half too.", isDim: true)
         ])
     }
 

@@ -27,9 +27,9 @@ private final class PaperlessPrinter: PhotoPrinter {
     var name: String? = "Fake"
     var report = PrinterReport()
     var onChange: (() -> Void)?
-    private(set) var jobs: [(width: Int, height: Int, copies: Int)] = []
-    func send(_ sheet: CGImage, copies: Int, title: String) -> Bool {
-        jobs.append((sheet.width, sheet.height, copies))
+    private(set) var jobs: [(width: Int, height: Int, copies: Int, isStrip: Bool)] = []
+    func send(_ sheet: CGImage, copies: Int, title: String, isStrip: Bool) -> Bool {
+        jobs.append((sheet.width, sheet.height, copies, isStrip))
         return true
     }
 }
@@ -144,6 +144,7 @@ final class ToolWindowTests: XCTestCase {
         XCTAssertEqual([printer.jobs[0].width, printer.jobs[0].height, printer.jobs[0].copies], [1200, 1800, 2],
                        "Two strips share a sheet")
         XCTAssertEqual([printer.jobs[1].width, printer.jobs[1].height], [1800, 1200], "One photo fills the sheet")
+        XCTAssertEqual(printer.jobs.map(\.isStrip), [true, false], "Only the strip may be cut in half")
         XCTAssertEqual(desk.archive.groups().first?.copiesSent, 3)
     }
 
@@ -169,7 +170,7 @@ final class ToolWindowTests: XCTestCase {
         let settings = SettingsWindowController(library: library, desk: desk, keys: keys)
         try checkFit(settings.window, titles: ["Add Border", "Make One with ChatGPT", "Open Borders Folder", "Move to Trash"])
         settings.select(.printer)
-        try checkFit(settings.window, titles: ["Printer Setup", "Print Test Page"])
+        try checkFit(settings.window, titles: ["Printer Setup", "Print Test Page", "Strip Setup", "Use the Same Settings"])
         settings.select(.chatGPT)
         try checkFit(settings.window, titles: ["Save Key", "Get a Key from OpenAI", "Remove Key"])
 

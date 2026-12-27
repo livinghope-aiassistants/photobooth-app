@@ -12,6 +12,7 @@ final class MacPrinter: PhotoPrinter {
 
     private let saved: UserDefaults
     private let nameKey = "printerName"
+    /// Strips can have a second set of choices, saved under these names plus "Strips".
     private let settingsKey = "printerSettings"
     private let paperKey = "printerPaper"
     private var timer: Timer?
@@ -31,34 +32,44 @@ final class MacPrinter: PhotoPrinter {
 
     // MARK: - Setup
 
-    func setUp() {
-        let info = makeInfo() ?? NSPrintInfo()
+    /// True if strips have settings of their own. Otherwise they use the usual ones.
+    var hasStripSettings: Bool { saved.string(forKey: nameKey + "Strips") != nil }
+
+    func forgetStripSettings() {
+        for key in [nameKey, settingsKey, paperKey] { saved.removeObject(forKey: key + "Strips") }
+        onChange?()
+    }
+
+    func setUp(forStrips: Bool = false) {
+        let info = makeInfo(forStrips: forStrips) ?? NSPrintInfo()
         let panel = NSPrintPanel()
         panel.options = [.showsPaperSize, .showsPageSetupAccessory]
         panel.jobStyleHint = .photo
         panel.setDefaultButtonTitle("Use These Settings")
         guard panel.runModal(with: info) == NSApplication.ModalResponse.OK.rawValue else { return }
-        remember(info)
+        remember(info, forStrips: forStrips)
     }
 
-    func remember(_ info: NSPrintInfo) {
-        saved.set(info.printer.name, forKey: nameKey)
-        saved.set(MacPrinter.data(settings: info), forKey: settingsKey)
-        saved.set(MacPrinter.data(paper: info), forKey: paperKey)
+    func remember(_ info: NSPrintInfo, forStrips: Bool = false) {
+        let ending = forStrips ? "Strips" : ""
+        saved.set(info.printer.name, forKey: nameKey + ending)
+        saved.set(MacPrinter.data(settings: info), forKey: settingsKey + ending)
+        saved.set(MacPrinter.data(paper: info), forKey: paperKey + ending)
         report = PrinterReport()
         checkPrinter()
         onChange?()
     }
 
     /// Rebuilds the choices from the print window. Nil if the printer is missing.
-    func makeInfo() -> NSPrintInfo? {
-        guard let name, let printer = NSPrinter(name: name) else { return nil }
+    func makeInfo(forStrips: Bool = false) -> NSPrintInfo? {
+        let ending = forStrips && hasStripSettings ? "Strips" : ""
+        guard let name = saved.string(forKey: nameKey + ending), let printer = NSPrinter(name: name) else { return nil }
         let info = NSPrintInfo()
         info.printer = printer
 
         // Paper type, borderless, quality and so on differ for every printer. macOS
         // packs them into data that we store without needing to understand it.
-        if let data = saved.data(forKey: settingsKey) {
+        if let data = saved.data(forKey: settingsKey + ending) {
             var settings: PMPrintSettings?
             if PMPrintSettingsCreateWithDataRepresentation(data as CFData, &settings) == noErr, let settings {
                 PMCopyPrintSettings(settings, MacPrinter.settings(of: info))
@@ -66,7 +77,7 @@ final class MacPrinter: PhotoPrinter {
                 info.updateFromPMPrintSettings()
             }
         }
-        if let data = saved.data(forKey: paperKey) {
+        if let data = saved.data(forKey: paperKey + ending) {
             var format: PMPageFormat?
             if PMPageFormatCreateWithDataRepresentation(data as CFData, &format) == noErr, let format {
                 PMCopyPageFormat(format, MacPrinter.format(of: info))
@@ -101,8 +112,8 @@ final class MacPrinter: PhotoPrinter {
 
     // MARK: - Printing
 
-    func send(_ sheet: CGImage, copies: Int, title: String) -> Bool {
-        guard let info = makeInfo() else { return false }
+    func send(_ sheet: CGImage, copies: Int, title: String, isStrip: Bool) -> Bool {
+        guard let info = makeInfo(forStrips: isStrip) else { return false }
         info.leftMargin = 0
         info.rightMargin = 0
         info.topMargin = 0

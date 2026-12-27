@@ -181,6 +181,15 @@ enum PrintMath {
     }
 }
 
+/// Says how many prints a number of sheets makes. Strips always come in pairs,
+/// because two of them share each 4 x 6 sheet.
+enum PrintWords {
+    static func amount(sheets: Int, isStrip: Bool) -> String {
+        if isStrip { return "\(sheets * 2) strips" }
+        return sheets == 1 ? "1 print" : "\(sheets) prints"
+    }
+}
+
 /// What the Mac's printing system says about a printer.
 struct PrinterReport: Equatable {
     var problem: String?

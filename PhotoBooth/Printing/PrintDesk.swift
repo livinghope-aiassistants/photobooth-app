@@ -81,6 +81,11 @@ final class PrintDesk: PrintMaker {
 
     func photoCount(chosen: Int) -> Int { layout(chosen).windows.count }
 
+    func isStrip(chosen: Int) -> Bool { layout(chosen).page == .strip }
+
+    /// True if the page that "Print Last Again" would print is a strip.
+    var lastIsStrip: Bool { lastPage.map(PrintLayout.isStrip) ?? false }
+
     func begin(chosen: Int) { current = layout(chosen) }
 
     func guide(forPhoto photo: Int) -> CGImage? {
@@ -126,7 +131,7 @@ final class PrintDesk: PrintMaker {
     @discardableResult
     func printLast(copies: Int) -> Bool {
         guard printer.name != nil, let lastPage, let sheet = PrintLayout.sheet(for: lastPage) else { return false }
-        return send(sheet, group: lastGroup, what: "layout", copies: copies)
+        return send(sheet, group: lastGroup, what: "layout", copies: copies, isStrip: PrintLayout.isStrip(lastPage))
     }
 
     /// Prints a picture from the backlog. A photo is loaded away from the main
@@ -137,17 +142,19 @@ final class PrintDesk: PrintMaker {
         queue.async { [weak self] in
             let picture = PhotoPreview.make(from: file, maxPixels: 2400)
             let sheet = picture.flatMap { isLayout ? PrintLayout.sheet(for: $0) : PrintLayout.fullPage($0) }
+            let isStrip = isLayout && picture.map(PrintLayout.isStrip) == true
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, let sheet, self.hasPrinter else { return done(false) }
-                    done(self.send(sheet, group: group, what: what, copies: copies, archive: archive))
+                    done(self.send(sheet, group: group, what: what, copies: copies, isStrip: isStrip, archive: archive))
                 }
             }
         }
     }
 
-    private func send(_ sheet: CGImage, group: Int, what: String, copies: Int, archive: GroupArchive? = nil) -> Bool {
-        let worked = printer.send(sheet, copies: copies, title: "\(title), group \(group), \(what)")
+    private func send(_ sheet: CGImage, group: Int, what: String, copies: Int, isStrip: Bool,
+                      archive: GroupArchive? = nil) -> Bool {
+        let worked = printer.send(sheet, copies: copies, title: "\(title), group \(group), \(what)", isStrip: isStrip)
         problem = worked ? nil : "The Mac could not send that print. In Settings > Printer, choose the printer again."
         if worked { (archive ?? self.archive).recordPrint(group: group, what: what, copies: copies) }
         onChange?()
@@ -167,7 +174,7 @@ final class PrintDesk: PrintMaker {
         let photos = layout.windows.indices.map { TestPicture.makeFrame(seconds: Double($0) * 4) }
         guard let page = layout.compose(photos: photos, title: title, day: day),
               let sheet = PrintLayout.sheet(for: page) else { return false }
-        return printer.send(sheet, copies: 1, title: "Test page")
+        return printer.send(sheet, copies: 1, title: "Test page", isStrip: layout.page == .strip)
     }
 
     // MARK: - Helpers

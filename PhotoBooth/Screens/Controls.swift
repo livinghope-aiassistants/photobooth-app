@@ -53,7 +53,7 @@ enum Make {
 
     static func copiesMenu() -> NSPopUpButton {
         let menu = NSPopUpButton()
-        menu.addItems(withTitles: (1...10).map { $0 == 1 ? "1 copy" : "\($0) copies" })
+        menu.addItems(withTitles: (1...10).map { $0 == 1 ? "1 sheet" : "\($0) sheets" })
         return menu
     }
 

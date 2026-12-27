@@ -6,13 +6,14 @@ struct BoothSettings: Equatable {
     static let photoChoices = [1, 3, 4]
     static let countdownChoices = [3, 5, 10]
     /// 0 means save the page but don't print it.
-    static let copyChoices = [0, 1, 2, 3, 4]
+    static let copyChoices = Array(0...10)
 
     var photos = 3
     var countdown = 3
     /// True when the booth runs itself. False when a helper starts each group.
     var guestsCanStart = true
-    /// How many copies print by themselves after each group.
+    /// How many sheets print by themselves after each group. A sheet holds one
+    /// 4 x 6 page or two strips, so 1 is the least a printer can do.
     var copies = 1
 
     init(photos: Int = 3, countdown: Int = 3, guestsCanStart: Bool = true, copies: Int = 1) {
@@ -113,6 +114,8 @@ final class GroupSequence {
     private(set) var page: CGImage?
     private var copiesSent = 0
     private var extras = 0
+    /// Set when the operator wants a different number for one group only.
+    private var oneTimeCopies: Int?
 
     private var stoppedAt: TimeInterval?
     private var stageStarted: TimeInterval = 0
@@ -142,6 +145,7 @@ final class GroupSequence {
         // also remember the last number we used.
         group = max(booth.nextGroupNumber(), group + 1)
         printMaker?.begin(chosen: settings.photos)
+        groupIsStrip = printMaker?.isStrip(chosen: settings.photos) ?? false
         photosInGroup = photoCount
         page = nil
         copiesSent = 0
@@ -163,6 +167,25 @@ final class GroupSequence {
 
     /// A border design decides how many photos it needs. Otherwise, the setting does.
     var photoCount: Int { printMaker?.photoCount(chosen: settings.photos) ?? settings.photos }
+
+    /// Remembered when a group starts, in case the border changes afterward.
+    private var groupIsStrip = false
+    var printsStrips: Bool {
+        isRunning ? groupIsStrip : printMaker?.isStrip(chosen: settings.photos) ?? false
+    }
+
+    /// How many sheets this group will get. It goes back to the usual number for
+    /// the next group.
+    var copiesForGroup: Int { oneTimeCopies ?? settings.copies }
+
+    /// You can change it before the group starts or while their photos are taken.
+    var canChangeCopies: Bool { stage != .finished }
+
+    func setCopiesForGroup(_ copies: Int) {
+        guard canChangeCopies, BoothSettings.copyChoices.contains(copies) else { return }
+        oneTimeCopies = copies == settings.copies ? nil : copies
+        onChange?()
+    }
 
     /// True while guests may ask for another copy.
     var canPrintExtra: Bool {
@@ -198,6 +221,7 @@ final class GroupSequence {
         saved = []
         previews = [:]
         page = nil
+        oneTimeCopies = nil
         enter(.welcome)
     }
 
@@ -279,8 +303,9 @@ final class GroupSequence {
             // If someone pressed Start Over meanwhile, the page is saved but not printed.
             guard let self, self.stage == .making, self.group == thisGroup else { return }
             self.page = page
-            if page != nil, self.settings.copies > 0, printMaker.printLast(copies: self.settings.copies) {
-                self.copiesSent = self.settings.copies
+            let copies = self.copiesForGroup
+            if page != nil, copies > 0, printMaker.printLast(copies: copies) {
+                self.copiesSent = copies
             }
             self.enter(.finished)
         }
@@ -396,11 +421,14 @@ final class GroupSequence {
     private var finishedScene: GuestScene {
         let pictures = page.map { [$0] } ?? (1...photosInGroup).compactMap { previews[$0] }
         if copiesSent > 0, printMaker?.canPrint == true {
-            let copies = copiesSent == 1 ? "Your copy is on its way" : "\(copiesSent) copies are on their way"
-            return .finished(pictures: pictures, title: "Printing now!", detail: copies,
-                             extraButton: canPrintExtra ? "Print another copy" : nil)
+            let amount = PrintWords.amount(sheets: copiesSent, isStrip: groupIsStrip)
+            let isOne = copiesSent == 1 && !groupIsStrip
+            let more = groupIsStrip ? "Print 2 more strips" : "Print another copy"
+            return .finished(pictures: pictures, title: "Printing now!",
+                             detail: isOne ? "Your print is on its way" : "\(amount) are on their way",
+                             extraButton: canPrintExtra ? more : nil)
         }
-        if copiesSent > 0 || (settings.copies > 0 && page != nil && printMaker?.hasPrinter == true) {
+        if copiesSent > 0 || (copiesForGroup > 0 && page != nil && printMaker?.hasPrinter == true) {
             return .finished(pictures: pictures, title: "Your photos are saved",
                              detail: "Ask a team member for your print", extraButton: nil)
         }
@@ -427,7 +455,7 @@ final class GroupSequence {
         case .review: return "\(place). Keeping this one unless a guest takes it again."
         case .making: return "Group \(group). Putting the photos together."
         case .finished:
-            let prints = copiesSent == 0 ? "Nothing was printed." : "Copies sent to the printer: \(copiesSent)."
+            let prints = copiesSent == 0 ? "Nothing was printed." : "Sent to the printer: \(PrintWords.amount(sheets: copiesSent, isStrip: groupIsStrip))."
             return "Group \(group) is done. \(prints)"
         }
     }

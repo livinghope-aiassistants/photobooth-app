@@ -266,6 +266,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onMakeBorder = { [weak self] in self?.openBorderMaker() }
         window.onUseBorder = { [weak self] file in self?.useBorder(file) }
         window.onPrinterSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp() } }
+        window.onStripSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp(forStrips: true) } }
+        window.onForgetStripSetup = { [weak self] in self?.printer?.forgetStripSettings() }
+        window.hasStripSetup = { [weak self] in self?.printer?.hasStripSettings ?? false }
+        window.refresh()
         window.onTestPage = { [weak self] in self?.printTestPage(nil) }
         settingsWindow = window
         return window

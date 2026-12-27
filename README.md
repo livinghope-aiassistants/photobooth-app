@@ -34,6 +34,19 @@ If the guest screen is a touchscreen, macOS also needs the screen maker's Mac to
 2. In the app, click **Settings**, then **Printer**, then **Printer Setup**. The normal Mac print window opens. Choose the printer, 4 x 6 paper and **borderless** if it's offered, then click **Use These Settings**. The app remembers all of it, so no window appears during an event.
 3. Click **Print Test Page**. It prints your real layout with test pictures.
 
+### Photo strips
+
+Strips print two at a time, side by side on one 4 x 6 sheet. So the smallest number is 2 strips, and the count always goes up in twos.
+
+Many photo booth printers can cut the sheet down the middle by themselves. On DNP printers this is called the *2 inch cut*. To use it:
+
+1. Leave the cut **off** in **Printer Setup**. If it's on there, 4 x 6 prints get cut in half too.
+2. Click **Strip Setup** in the same tab, and turn the cut **on** there. The app uses those settings only for strips.
+
+If your printer can't cut, print them the same way and cut down the middle.
+
+### Check the edges
+
 Check the test page's edges. Borderless printers enlarge the picture a little and lose a thin strip around the outside, so keep important parts of a border away from the edge.
 
 On bigger paper, such as Letter, the 4 x 6 page prints at its true size in the middle, ready to cut out.
@@ -91,16 +104,18 @@ Without a border, the app uses a plain layout with the event's name and date: on
 
 1. Click **New Session** and type the event's name. Guests see this name on their screen.
 2. Under the picture, choose how many photos each group gets and how long the countdown is.
-3. Choose how many copies print for each group, or **Don't print**.
+3. In the **Prints** row, choose how many prints each group normally gets, or **Don't print**. One sheet is the least: 1 print, or 2 strips.
 4. Leave **Guests can start it themselves** ticked if nobody is running the booth. Untick it if a helper will click **Start Photos** for each group.
 
 Guests start a group by tapping the guest screen. The space bar starts one too, which is what many USB buttons and presenter remotes send.
+
+**For a big group:** click the arrows next to **This group** at the bottom left, before or while their photos are taken. They all print by themselves at the end, and the next group goes back to the usual number.
 
 What happens next, without any help:
 
 1. Guests get a few seconds to pose, then a countdown, then the camera fires.
 2. Each photo shows for 4 seconds. Guests can tap **Take it again** once per photo.
-3. After the last photo, the page is made, saved and printed. Guests see it and can tap **Print another copy** up to 3 times.
+3. After the last photo, the page is made, saved and printed. Guests see it and can tap for another print, or 2 more strips, up to 3 times.
 4. After 12 seconds, or a tap, the booth is ready for the next group.
 
 If something goes wrong:
@@ -108,13 +123,13 @@ If something goes wrong:
 - **A photo fails:** the booth tries again with a new countdown. After 3 failed tries it pauses itself and shows you why. Fix the problem, then click **Resume Booth**.
 - **The camera disconnects:** guests see "One moment, please". When the camera is back within a minute, the group carries on with a full new countdown. After longer than that, it starts fresh.
 - **The printer runs out of paper:** guests see "Ask a team member for your print", and you see what's wrong. The Mac keeps the prints in line and sends them once it's fixed.
-- **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos. **Print Last Again** prints the last page once more.
+- **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos. **Print Last Again** prints the last page again, as many times as you choose.
 
 ### The photo backlog
 
 Click **Photo Backlog** to see every group from this session. The booth keeps running while it's open.
 
-- Click a group to see its page and each photo. Print any of them, up to 10 copies.
+- Click a group to see its page and each photo. Print any of them, up to 10 sheets.
 - Tick several groups, then click **Print Ticked**. It asks first if that's more than 10 sheets.
 - Type a group number to find it, or show only **Not printed yet** or **OK to post**.
 - Tick **OK to post online** once everyone in the photos has agreed. Copies go in the `OK to post` folder, ready to share later. Untick it, and the copies are removed. The originals never move.
@@ -224,10 +239,12 @@ Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real p
 | 2 | Click **Print Test Page** | One page, with nothing important cut off |
 | 3 | Run a group | One print, with nobody touching anything |
 | 4 | Stand half behind the white line in a photo | The same half of you missing from the print |
-| 5 | Tap **Print another copy** 3 times | 3 more prints, then the button goes away |
+| 5 | Tap the button for more prints 3 times | 3 more prints, then the button goes away |
 | 6 | Take the paper out and run a group | "Ask a team member for your print", and a message on your screen |
 | 7 | Put the paper back | The waiting print comes out |
-| 8 | Print one page and one single photo from **Photo Backlog** | Both prints, and "Printed" counts that go up |
+| 8 | Raise **This group** to 3 sheets, then run two groups | 3 sheets for the first group, the usual number for the second |
+| 9 | If your printer cuts strips, print a strip and then a single photo from the backlog | The strip sheet is cut in two, and the photo is not |
+| 10 | Print one page and one single photo from **Photo Backlog** | Both prints, and "Printed" counts that go up |
 
 Not every printer tells the Mac when it's out of paper. If step 6 shows no message, write down the printer's model.
 

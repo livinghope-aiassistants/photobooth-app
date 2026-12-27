@@ -9,7 +9,7 @@ private final class FakePrinter: PhotoPrinter {
     var report = PrinterReport()
     var onChange: (() -> Void)?
     private(set) var sheets: [CGImage] = []
-    func send(_ sheet: CGImage, copies: Int, title: String) -> Bool {
+    func send(_ sheet: CGImage, copies: Int, title: String, isStrip: Bool) -> Bool {
         sheets.append(sheet)
         return true
     }
@@ -164,6 +164,16 @@ final class PrintLayoutTests: XCTestCase {
         XCTAssertEqual(again.printer.name, name)
         XCTAssertEqual(again.paperSize.width, 288, accuracy: 2)
         XCTAssertEqual(again.paperSize.height, 432, accuracy: 2)
+
+        // Strips use the usual settings until they get their own.
+        XCTAssertFalse(after.hasStripSettings)
+        XCTAssertEqual(try XCTUnwrap(after.makeInfo(forStrips: true)).paperSize.width, 288, accuracy: 2)
+        info.paperSize = NSSize(width: 612, height: 792)
+        after.remember(info, forStrips: true)
+        XCTAssertEqual(try XCTUnwrap(after.makeInfo(forStrips: true)).paperSize.width, 612, accuracy: 2)
+        XCTAssertEqual(try XCTUnwrap(after.makeInfo()).paperSize.width, 288, accuracy: 2)
+        after.forgetStripSettings()
+        XCTAssertEqual(try XCTUnwrap(after.makeInfo(forStrips: true)).paperSize.width, 288, accuracy: 2)
     }
 
     func testLongDay() async {
