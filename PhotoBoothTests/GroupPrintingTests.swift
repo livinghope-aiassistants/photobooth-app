@@ -70,7 +70,7 @@ final class GroupPrintingTests: XCTestCase {
 
     @MainActor
     private func words(_ sequence: GroupSequence) -> (title: String, extra: String?) {
-        if case .finished(_, let title, _, let extra) = sequence.scene { return (title, extra) }
+        if case .finished(_, let title, _, let extra, _) = sequence.scene { return (title, extra) }
         return ("", nil)
     }
 
@@ -96,7 +96,7 @@ final class GroupPrintingTests: XCTestCase {
         sequence.setCopiesForGroup(4)
         try await waitUntil { sequence.stage == .finished }
         XCTAssertEqual(maker.printed, [4])
-        if case .finished(_, _, let detail, let extra) = sequence.scene {
+        if case .finished(_, _, let detail, let extra, _) = sequence.scene {
             XCTAssertEqual(detail, "8 strips are on their way")
             XCTAssertEqual(extra, "Print 2 more strips")
         }

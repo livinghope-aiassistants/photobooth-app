@@ -312,6 +312,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onMakeBorder = { [weak self] in self?.openBorderMaker() }
         window.onUseBorder = { [weak self] file in self?.useBorder(file) }
         window.onPrinterSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp() } }
+        window.boothSettings = { [weak self] in self?.sequence?.settings ?? BoothSettings() }
+        window.onBoothSettings = { [weak self] settings in
+            self?.sequence?.settings = settings
+            settings.save(to: .standard)
+        }
         window.onChooseCanon = { [weak self] in self?.chooseCanon() }
         window.cameraStatus = { [weak self] in
             guard let booth = self?.booth else { return "" }
@@ -475,7 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // In the backlog and settings, the space bar should work the normal way.
             let isToolWindow = event.window?.identifier?.rawValue == "tool"
             guard isPlainSpace, !isTyping, !isToolWindow else { return event }
-            if !event.isARepeat { MainActor.assumeIsolated { self?.sequence?.start() } }
+            if !event.isARepeat { MainActor.assumeIsolated { self?.sequence?.startKeyPressed() } }
             // Returning nil stops the space from also pressing a button on screen.
             return nil
         }

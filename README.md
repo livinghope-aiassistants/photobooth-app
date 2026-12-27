@@ -128,9 +128,14 @@ Guests start a group by tapping the guest screen. The space bar starts one too, 
 What happens next, without any help:
 
 1. Guests get a few seconds to pose, then a countdown, then the camera fires.
-2. Each photo shows for 4 seconds. Guests can tap **Take it again** once per photo.
+2. Each photo shows for 4 seconds, unless you change that. Guests can tap **Take it again** once per photo.
 3. After the last photo, the page is made, saved and printed. Guests see it and can tap for another print, or 2 more strips, up to 3 times.
 4. After 12 seconds, or a tap, the booth is ready for the next group.
+
+**To change those times:** open **Settings > Guest Screen**. After each photo, and after each group, choose either:
+
+- **Wait for a tap:** the picture stays up until a guest taps **Next photo** or **Next group**. The space bar or a USB button works too. This suits a booth with a helper.
+- **Move on after** a time you pick. This is safer with nobody around, because a group that walks away doesn't hold up the line.
 
 If something goes wrong:
 

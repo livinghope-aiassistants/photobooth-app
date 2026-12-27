@@ -1,6 +1,6 @@
 import AppKit
 
-/// Settings, in five tabs: your borders, the printer, the camera, ChatGPT and updates.
+/// Settings, in six tabs: your borders, the guest screen, the printer, the camera, ChatGPT and updates.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSCollectionViewDataSource, NSCollectionViewDelegate {
 
@@ -20,6 +20,10 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     /// Asks what to say about the camera.
     var cameraStatus: () -> String = { "" }
 
+    /// How the booth runs now, and what to do when you change it here.
+    var boothSettings: () -> BoothSettings = { BoothSettings() }
+    var onBoothSettings: ((BoothSettings) -> Void)?
+
     private let updater: Updater
     private let library: BorderLibrary
     private let desk: PrintDesk
@@ -36,6 +40,8 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
                                         size: 15, isDim: true)
     private var useButton = NSButton()
     private var trashButton = NSButton()
+    private let photoHoldMenu = NSPopUpButton()
+    private let groupHoldMenu = NSPopUpButton()
     private let printerLabel = Make.label("", size: 15, weight: .semibold)
     private let stripLabel = Make.label("", weight: .semibold)
     private var forgetStripButton = NSButton()
@@ -58,6 +64,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         super.init(window: window)
         if let content = window.contentView { Make.fill(content, with: tabs, gap: 12) }
         addTab("Borders", makeBordersTab())
+        addTab("Guest Screen", makeGuestTab())
         addTab("Printer", makePrinterTab())
         addTab("Camera", makeCameraTab())
         addTab("ChatGPT", makeChatTab())
@@ -72,7 +79,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         fatalError("SettingsWindowController is only created in code")
     }
 
-    enum Tab: Int { case borders, printer, camera, chatGPT, updates }
+    enum Tab: Int { case borders, guestScreen, printer, camera, chatGPT, updates }
 
     /// Picks a tab without bringing the window to the front.
     func select(_ tab: Tab) { tabs.selectTabViewItem(at: tab.rawValue) }
@@ -105,6 +112,9 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         } else {
             printerLabel.stringValue = "No printer chosen yet"
         }
+        let booth = boothSettings()
+        photoHoldMenu.selectItem(at: BoothSettings.photoHoldChoices.firstIndex(of: booth.photoHold) ?? 0)
+        groupHoldMenu.selectItem(at: BoothSettings.groupHoldChoices.firstIndex(of: booth.groupHold) ?? 0)
         refreshUpdates()
         cameraLabel.stringValue = cameraStatus()
         let hasStrips = hasStripSetup()
@@ -194,6 +204,41 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
             bottom.bottomAnchor.constraint(equalTo: tab.bottomAnchor, constant: -14)
         ])
         return tab
+    }
+
+    // MARK: - Guest screen
+
+    private func makeGuestTab() -> NSView {
+        for (menu, choices) in [(photoHoldMenu, BoothSettings.photoHoldChoices), (groupHoldMenu, BoothSettings.groupHoldChoices)] {
+            menu.addItems(withTitles: choices.map(SettingsWindowController.holdTitle))
+            menu.target = self
+            menu.action = #selector(holdChanged(_:))
+        }
+        photoHoldMenu.setAccessibilityLabel("After each photo")
+        groupHoldMenu.setAccessibilityLabel("After each group")
+        return topAligned([
+            Make.label("After each photo", size: 15, weight: .semibold), photoHoldMenu,
+            Make.label("How long guests see the photo they just took. If the booth waits, they tap Next photo to go on.",
+                       isDim: true),
+            Make.label("After each group", size: 15, weight: .semibold), groupHoldMenu,
+            Make.label("How long the finished page stays up. If the booth waits, it stays until someone taps Next group. "
+                + "With a time, a tap still moves on early.", isDim: true),
+            Make.label("Waiting for a tap suits a booth with a helper. If nobody is there, choose a time, so a group that "
+                + "walks away doesn't hold up the line.", isDim: true)
+        ])
+    }
+
+    static func holdTitle(_ seconds: Int) -> String {
+        if seconds == 0 { return "Wait for a tap" }
+        if seconds < 60 { return "Move on after \(seconds) seconds" }
+        return "Move on after " + (seconds == 60 ? "1 minute" : "\(seconds / 60) minutes")
+    }
+
+    @objc private func holdChanged(_ sender: Any?) {
+        var settings = boothSettings()
+        settings.photoHold = BoothSettings.photoHoldChoices[max(photoHoldMenu.indexOfSelectedItem, 0)]
+        settings.groupHold = BoothSettings.groupHoldChoices[max(groupHoldMenu.indexOfSelectedItem, 0)]
+        onBoothSettings?(settings)
     }
 
     // MARK: - Printer and ChatGPT

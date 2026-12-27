@@ -107,6 +107,8 @@ final class ScreenTests: XCTestCase {
             .live(caption: "Look at the camera", number: 10, guide: image, progress: four),
             .photo(image, caption: "Keep this one?", showsRetake: true, guide: image, progress: four),
             .photo(image, caption: "Got it", showsRetake: false, guide: nil, progress: nil),
+            .photo(image, caption: nil, showsRetake: true, guide: image, progress: four, nextButton: "Next photo"),
+            .photo(image, caption: "Got it", showsRetake: false, guide: nil, progress: four, nextButton: "Next photo"),
             .making(page: page, photos: [image, image, nil]),
             .making(page: nil, photos: []),
             .finished(pictures: [image], title: "All done", detail: "Your photos are saved. Thank you", extraButton: nil),
@@ -115,9 +117,15 @@ final class ScreenTests: XCTestCase {
             .finished(pictures: [strip], title: "Printing now", detail: "2 copies are on their way",
                       extraButton: "Print another copy"),
             .finished(pictures: [sideways], title: "Printing now", detail: "Your copy is on its way",
-                      extraButton: "Print another copy")
+                      extraButton: "Print another copy"),
+            .finished(pictures: [strip], title: "Printing now", detail: "2 strips are on their way",
+                      extraButton: "Print 2 more strips", nextButton: "Next group"),
+            .finished(pictures: [sideways], title: "Your photos are saved", detail: "Ask a team member for your print",
+                      extraButton: "Print another copy", nextButton: "Next group"),
+            .finished(pictures: [image, image, image], title: "All done", detail: "Your photos are saved. Thank you",
+                      extraButton: nil, nextButton: "Next group")
         ]
-        for size in [NSSize(width: 1280, height: 720), NSSize(width: 1920, height: 1080), NSSize(width: 720, height: 1280)] {
+        for size in [NSSize(width: 1280, height: 720), NSSize(width: 1920, height: 1080), NSSize(width: 1024, height: 768), NSSize(width: 720, height: 1280)] {
             view.setFrameSize(size)
             for scene in scenes {
                 view.show(scene)
@@ -161,6 +169,22 @@ final class ScreenTests: XCTestCase {
         view.touched(at: NSPoint(x: more.frame.midX, y: more.frame.midY))
         XCTAssertEqual(extras, 1)
         XCTAssertEqual(taps, 1)
+
+        // Waiting for a tap: each button does its own job, even close to its edge.
+        view.show(.photo(image, caption: nil, showsRetake: true, guide: image, progress: nil, nextButton: "Next photo"))
+        view.layoutSubtreeIfNeeded()
+        view.touched(at: NSPoint(x: 640, y: 100))
+        XCTAssertEqual([taps, retakes], [1, 1], "Only the buttons decide")
+        let next = try XCTUnwrap(view.subviews.compactMap { $0 as? BlockView }.first { $0.text == "Next photo" })
+        view.touched(at: NSPoint(x: next.frame.minX + 2, y: next.frame.midY))
+        XCTAssertEqual([taps, retakes], [2, 1])
+
+        view.show(.finished(pictures: [strip], title: "Test", detail: "Test", extraButton: "Print another copy",
+                            nextButton: "Next group"))
+        view.layoutSubtreeIfNeeded()
+        let done = try XCTUnwrap(view.subviews.compactMap { $0 as? BlockView }.first { $0.text == "Next group" })
+        view.touched(at: NSPoint(x: done.frame.minX + 2, y: done.frame.minY + 2))
+        XCTAssertEqual([taps, extras], [3, 1])
     }
 
     private func preview(photos: Int) throws -> PagePreview {

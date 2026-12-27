@@ -169,6 +169,17 @@ final class ToolWindowTests: XCTestCase {
         let keys = KeyKeeper(service: "com.churchlh.photobooth.tests.window")
         let settings = SettingsWindowController(library: library, desk: desk, updater: Updater(), keys: keys)
         try checkFit(settings.window, titles: ["Add Border", "Make One with ChatGPT", "Open Borders Folder", "Move to Trash"])
+        settings.select(.guestScreen)
+        var changed: BoothSettings?
+        settings.boothSettings = { BoothSettings(photos: 4, photoHold: 0, groupHold: 60) }
+        settings.onBoothSettings = { changed = $0 }
+        settings.refresh()
+        try checkFit(settings.window, titles: ["Wait for a tap", "Move on after 1 minute"])
+        let menus = everything(in: try XCTUnwrap(settings.window?.contentView)).compactMap { $0 as? NSPopUpButton }
+        let photoMenu = try XCTUnwrap(menus.first { $0.title == "Wait for a tap" })
+        photoMenu.selectItem(withTitle: "Move on after 10 seconds")
+        photoMenu.sendAction(photoMenu.action, to: photoMenu.target)
+        XCTAssertEqual(changed, BoothSettings(photos: 4, photoHold: 10, groupHold: 60), "Everything else stays as it was")
         settings.select(.printer)
         try checkFit(settings.window, titles: ["Printer Setup", "Print Test Page", "Strip Setup", "Use the Same Settings"])
         settings.select(.camera)

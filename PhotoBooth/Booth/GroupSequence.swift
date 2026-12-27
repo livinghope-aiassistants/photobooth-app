@@ -7,6 +7,10 @@ struct BoothSettings: Equatable {
     static let countdownChoices = [3, 5, 10]
     /// 0 means save the page but don't print it.
     static let copyChoices = Array(0...10)
+    /// Seconds a photo, and the finished page, can stay on the guest screen.
+    /// 0 means stay until someone taps.
+    static let photoHoldChoices = [0, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30]
+    static let groupHoldChoices = [0, 5, 8, 12, 15, 20, 30, 45, 60, 120, 300]
 
     var photos = 3
     var countdown = 3
@@ -15,12 +19,17 @@ struct BoothSettings: Equatable {
     /// How many sheets print by themselves after each group. A sheet holds one
     /// 4 x 6 page or two strips, so 1 is the least a printer can do.
     var copies = 1
+    var photoHold = 4
+    var groupHold = 12
 
-    init(photos: Int = 3, countdown: Int = 3, guestsCanStart: Bool = true, copies: Int = 1) {
+    init(photos: Int = 3, countdown: Int = 3, guestsCanStart: Bool = true, copies: Int = 1,
+         photoHold: Int = 4, groupHold: Int = 12) {
         self.photos = photos
         self.countdown = countdown
         self.guestsCanStart = guestsCanStart
         self.copies = copies
+        self.photoHold = photoHold
+        self.groupHold = groupHold
     }
 
     init(from saved: UserDefaults) {
@@ -34,6 +43,12 @@ struct BoothSettings: Equatable {
         if let copies = saved.object(forKey: "copies") as? Int, BoothSettings.copyChoices.contains(copies) {
             self.copies = copies
         }
+        if let hold = saved.object(forKey: "photoHold") as? Int, BoothSettings.photoHoldChoices.contains(hold) {
+            photoHold = hold
+        }
+        if let hold = saved.object(forKey: "groupHold") as? Int, BoothSettings.groupHoldChoices.contains(hold) {
+            groupHold = hold
+        }
     }
 
     func save(to saved: UserDefaults) {
@@ -41,6 +56,8 @@ struct BoothSettings: Equatable {
         saved.set(countdown, forKey: "countdownSeconds")
         saved.set(guestsCanStart, forKey: "guestsCanStart")
         saved.set(copies, forKey: "copies")
+        saved.set(photoHold, forKey: "photoHold")
+        saved.set(groupHold, forKey: "groupHold")
     }
 }
 
@@ -69,10 +86,11 @@ final class GroupSequence {
         var firstPose = 3.6
         var pose = 2.4
         var count = 1.0
-        var review = 4.0
+        /// Only tests set this and `finished`. Otherwise the settings decide.
+        var review: Double?
         /// If a page takes longer than this, carry on without it.
         var making = 20.0
-        var finished = 12.0
+        var finished: Double?
         /// Ignore taps this soon after the screen changes, in case of a double tap.
         var tapRest = 1.0
         /// After a stop this long, the guests have probably left, so start fresh.
@@ -95,7 +113,20 @@ final class GroupSequence {
     private(set) var needsHelp = false
     var title = ""
     var settings: BoothSettings {
-        didSet { onChange?() }
+        didSet {
+            // If the time was changed while that very screen is up, use it right away.
+            let isTimeNew: Bool
+            switch stage {
+            case .review: isTimeNew = settings.photoHold != oldValue.photoHold
+            case .finished: isTimeNew = settings.groupHold != oldValue.groupHold
+            default: isTimeNew = false
+            }
+            if isTimeNew, !isStopped {
+                turn += 1
+                startTimer()
+            }
+            onChange?()
+        }
     }
 
     private let booth: BoothController
@@ -163,6 +194,23 @@ final class GroupSequence {
         guard now - stageStarted >= timing.tapRest, !isStopped else { return }
         if stage == .welcome, settings.guestsCanStart { start() }
         if stage == .finished { startOver() }
+        if case .review(let photo) = stage, isWaitingForTap { keep(photo) }
+    }
+
+    /// True when nothing more happens until someone taps.
+    var isWaitingForTap: Bool {
+        guard !isStopped else { return false }
+        switch stage {
+        case .review: return settings.photoHold == 0
+        case .finished: return settings.groupHold == 0
+        default: return false
+        }
+    }
+
+    /// The space bar, or a USB button. It starts a group, and moves on when the
+    /// booth is waiting. At any other time it does nothing.
+    func startKeyPressed() {
+        if isWaitingForTap { guestTapped() } else { start() }
     }
 
     /// A border design decides how many photos it needs. Otherwise, the setting does.
@@ -277,11 +325,13 @@ final class GroupSequence {
             // BoothController reports back when the photo is saved or has failed.
             break
         case .review(let photo):
-            after(timing.review) { me in me.keep(photo) }
+            if settings.photoHold == 0 { break }
+            after(timing.review ?? Double(settings.photoHold)) { me in me.keep(photo) }
         case .making:
             after(timing.making) { me in me.enter(.finished) }
         case .finished:
-            after(timing.finished) { me in me.startOver() }
+            if settings.groupHold == 0 { break }
+            after(timing.finished ?? Double(settings.groupHold)) { me in me.startOver() }
         }
     }
 
@@ -373,7 +423,7 @@ final class GroupSequence {
             // If the camera is still working on it, keep waiting for that photo.
             if !booth.isCapturing { enter(.pose(photo: photo)) }
         case .review(let photo):
-            keep(photo)
+            if settings.photoHold == 0 { enter(stage) } else { keep(photo) }
         }
     }
 
@@ -413,8 +463,11 @@ final class GroupSequence {
             return .live(caption: "Hold that smile", number: nil, guide: printMaker?.guide(forPhoto: photo),
                          progress: progress(at: photo))
         case .review(let photo):
-            return .photo(previews[photo], caption: canRetake ? "Keep this one?" : "Got it", showsRetake: canRetake,
-                          guide: printMaker?.guide(forPhoto: photo), progress: progress(at: photo))
+            // With two buttons, the question would only take up room.
+            let caption = !canRetake ? "Got it" : isWaitingForTap ? nil : "Keep this one?"
+            return .photo(previews[photo], caption: caption, showsRetake: canRetake,
+                          guide: printMaker?.guide(forPhoto: photo), progress: progress(at: photo),
+                          nextButton: !isWaitingForTap ? nil : photo < photosInGroup ? "Next photo" : "Finish")
         case .finished:
             return finishedScene
         case .making:
@@ -424,20 +477,21 @@ final class GroupSequence {
 
     private var finishedScene: GuestScene {
         let pictures = page.map { [$0] } ?? (1...photosInGroup).compactMap { previews[$0] }
+        let next = isWaitingForTap ? "Next group" : nil
         if copiesSent > 0, printMaker?.canPrint == true {
             let amount = PrintWords.amount(sheets: copiesSent, isStrip: groupIsStrip)
             let isOne = copiesSent == 1 && !groupIsStrip
             let more = groupIsStrip ? "Print 2 more strips" : "Print another copy"
             return .finished(pictures: pictures, title: "Printing now",
                              detail: isOne ? "Your print is on its way" : "\(amount) are on their way",
-                             extraButton: canPrintExtra ? more : nil)
+                             extraButton: canPrintExtra ? more : nil, nextButton: next)
         }
         if copiesSent > 0 || (copiesForGroup > 0 && page != nil && printMaker?.hasPrinter == true) {
             return .finished(pictures: pictures, title: "Your photos are saved",
-                             detail: "Ask a team member for your print", extraButton: nil)
+                             detail: "Ask a team member for your print", extraButton: nil, nextButton: next)
         }
         return .finished(pictures: pictures, title: "All done", detail: "Your photos are saved. Thank you",
-                         extraButton: nil)
+                         extraButton: nil, nextButton: next)
     }
 
     private func progress(at photo: Int) -> GroupProgress? {
@@ -461,11 +515,12 @@ final class GroupSequence {
         case .pose: return "\(place). Getting into position."
         case .counting(_, let left): return "\(place). Countdown: \(left)."
         case .taking: return "\(place). Taking the photo."
+        case .review where isWaitingForTap: return "\(place). Waiting for a tap. The space bar works too."
         case .review: return "\(place). Keeping this one unless a guest takes it again."
         case .making: return "Group \(group). Putting the photos together."
         case .finished:
             let prints = copiesSent == 0 ? "Nothing was printed." : "Sent to the printer: \(PrintWords.amount(sheets: copiesSent, isStrip: groupIsStrip))."
-            return "Group \(group) is done. \(prints)"
+            return "Group \(group) is done. \(prints)" + (isWaitingForTap ? " Waiting for a tap." : "")
         }
     }
 }

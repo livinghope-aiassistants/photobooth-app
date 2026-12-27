@@ -25,9 +25,11 @@ enum GuestScene {
     /// Live view, with words at the bottom and sometimes a big number.
     /// The guide marks where the border falls. See PrintMath.guide.
     case live(caption: String?, number: Int?, guide: CGImage?, progress: GroupProgress?)
+    /// The next button is only there when the booth waits for a tap.
     /// The picture is nil if the photo saved but can't be shown.
-    case photo(CGImage?, caption: String?, showsRetake: Bool, guide: CGImage?, progress: GroupProgress?)
+    case photo(CGImage?, caption: String?, showsRetake: Bool, guide: CGImage?, progress: GroupProgress?,
+               nextButton: String? = nil)
     case making(page: PagePreview?, photos: [CGImage?])
     /// Shows the finished page, or the separate photos if there is no page.
-    case finished(pictures: [CGImage], title: String, detail: String, extraButton: String?)
+    case finished(pictures: [CGImage], title: String, detail: String, extraButton: String?, nextButton: String? = nil)
 }

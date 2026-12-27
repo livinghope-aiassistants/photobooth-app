@@ -23,13 +23,17 @@ final class GuestView: NSView {
     private let startButton = BlockView(text: "Tap to start", fill: Brand.ivory, ink: Brand.grey)
     private let retakeButton = BlockView(text: "Take it again", fill: Brand.ivory, ink: Brand.grey)
     private let extraButton = BlockView(text: "", fill: Brand.ivory, ink: Brand.grey)
+    /// These two are only shown when the booth waits for a tap.
+    private let nextButton = BlockView(text: "", fill: Brand.teal, ink: .white)
+    private let nextGroupButton = BlockView(text: "", fill: Brand.grey, ink: .white)
     /// Finished pictures, or one small frame for each photo in the group.
     private var thumbnails: [PictureView] = []
     private var frames: [PictureView] = []
     private var scene = GuestScene.waiting
 
     private var fixedViews: [NSView] {
-        [picture, band, page, title, detail, caption, number, startButton, retakeButton, extraButton]
+        [picture, band, page, title, detail, caption, number, startButton, retakeButton, extraButton,
+         nextButton, nextGroupButton]
     }
 
     init() {
@@ -85,7 +89,7 @@ final class GuestView: NSView {
             number.text = count.map(String.init) ?? ""
             number.isHidden = count == nil
 
-        case .photo(let image, let words, let showsRetake, let guide, let group):
+        case .photo(let image, let words, let showsRetake, let guide, let group, let next):
             isCamera = true
             progress = group
             // The finished photo is shown the right way round.
@@ -94,16 +98,20 @@ final class GuestView: NSView {
             picture.guide = image == nil ? nil : guide
             caption.stringValue = words ?? ""
             retakeButton.isHidden = !showsRetake
+            nextButton.text = next ?? ""
+            nextButton.isHidden = next == nil
 
         case .making(let preview, let photos):
             showWords("Making your page", "Just a few seconds")
             showPage(preview)
             page.showPhotos(photos)
 
-        case .finished(let images, let heading, let words, let extra):
+        case .finished(let images, let heading, let words, let extra, let next):
             showWords(heading, words)
             extraButton.text = extra ?? ""
             extraButton.isHidden = extra == nil
+            nextGroupButton.text = next ?? ""
+            nextGroupButton.isHidden = next == nil
             finished = images
         }
 
@@ -191,13 +199,18 @@ final class GuestView: NSView {
         caption.font = Brand.font(.text, unit * 0.055)
         let words = caption.sizeThatFits(NSSize(width: width, height: 10_000))
         caption.frame = NSRect(x: margin, y: bandTop + (row - words.height) / 2, width: words.width + 4, height: words.height)
-        let retake = retakeButton.size(fontSize: unit * 0.045)
-        retakeButton.frame = NSRect(x: caption.frame.maxX + unit * 0.04, y: bandTop + (row - retake.height) / 2,
-                                    width: retake.width, height: retake.height)
+        // Words first, then whichever buttons are showing, from left to right.
+        var right = caption.isHidden ? 0 : caption.frame.maxX
+        for button in [retakeButton, nextButton] where !button.isHidden {
+            let size = button.size(fontSize: unit * 0.045)
+            button.frame = NSRect(x: right == 0 ? margin : right + unit * 0.04, y: bandTop + (row - size.height) / 2,
+                                  width: size.width, height: size.height)
+            right = button.frame.maxX
+        }
 
         let count = CGFloat(frames.count)
         let gap = unit * 0.02
-        let start = isTall ? margin : max(width * 0.55, retakeButton.isHidden ? caption.frame.maxX + margin : retakeButton.frame.maxX + margin)
+        let start = isTall ? margin : max(width * 0.55, right + margin)
         let widest = (width - margin - start - gap * (count - 1)) / max(count, 1)
         let frameWidth = min(unit * 0.13, widest)
         let frameHeight = frameWidth / 1.5
@@ -218,7 +231,7 @@ final class GuestView: NSView {
         let width = bounds.width
         let height = bounds.height
         let gap = unit * 0.04
-        let button = extraButton.isHidden ? startButton : extraButton
+        let buttons = [startButton, extraButton, nextGroupButton].filter { !$0.isHidden }
         let hasPage = !page.isHidden || thumbnails.count == 1
         let shape = page.isHidden
             ? thumbnails.first?.image.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1.5
@@ -231,9 +244,13 @@ final class GuestView: NSView {
         detail.font = Brand.font(.text, unit * 0.05)
         let titleHeight = title.sizeThatFits(NSSize(width: room, height: 10_000)).height
         let detailHeight = detail.sizeThatFits(NSSize(width: room, height: 10_000)).height
-        let buttonSize = button.size(fontSize: unit * (hasPage && !extraButton.isHidden ? 0.05 : 0.065))
+        let sizes = buttons.map { $0.size(fontSize: unit * (hasPage && startButton.isHidden ? 0.05 : 0.065)) }
+        // Two buttons share a line if there is room. Otherwise they stack.
+        let isRow = sizes.map(\.width).reduce(0, +) + gap * CGFloat(max(sizes.count - 1, 0)) <= room
+        let buttonsHeight = isRow ? sizes.map(\.height).max() ?? 0
+            : sizes.map(\.height).reduce(0, +) + gap * 0.7 * CGFloat(sizes.count - 1)
         var words = titleHeight + gap * 0.6 + detailHeight
-        if !button.isHidden { words += gap * 1.6 + buttonSize.height }
+        if !buttons.isEmpty { words += gap * 1.6 + buttonsHeight }
 
         var y = (height - words) / 2
         if isBeside {
@@ -260,7 +277,11 @@ final class GuestView: NSView {
         y += titleHeight + gap * 0.6
         detail.frame = NSRect(x: left, y: y, width: room, height: detailHeight)
         y += detailHeight + gap * 1.6
-        button.frame = NSRect(x: left, y: y, width: buttonSize.width, height: buttonSize.height)
+        var x = left
+        for (button, size) in zip(buttons, sizes) {
+            button.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+            if isRow { x += size.width + gap } else { y += size.height + gap * 0.7 }
+        }
     }
 
     /// Shrinks a long event name until it fits, without ever splitting a word.
@@ -292,15 +313,15 @@ final class GuestView: NSView {
     }
 
     func touched(at point: NSPoint) {
-        if !extraButton.isHidden, extraButton.frame.insetBy(dx: -20, dy: -20).contains(point) {
-            onExtraCopy?()
-            return
-        }
-        if !retakeButton.isHidden {
-            // A little extra room around the button makes it easier to hit.
-            if retakeButton.frame.insetBy(dx: -20, dy: -20).contains(point) { onRetake?() }
-            return
-        }
+        // A little extra room around each button makes it easier to hit. A tap right
+        // on a button always wins over the extra room of the one beside it.
+        let buttons = [extraButton, retakeButton, nextButton, nextGroupButton].filter { !$0.isHidden }
+        let hit = buttons.first { $0.frame.contains(point) }
+            ?? buttons.first { $0.frame.insetBy(dx: -20, dy: -20).contains(point) }
+        if hit === extraButton { onExtraCopy?(); return }
+        if hit === retakeButton { onRetake?(); return }
+        // While guests can still take it again, a near miss must not decide for them.
+        if hit == nil, !retakeButton.isHidden { return }
         onTap?()
     }
 

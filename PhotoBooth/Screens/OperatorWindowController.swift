@@ -141,7 +141,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             picture.image = page
         }
         switch sequence.scene {
-        case .live(_, _, let guide, _), .photo(_, _, _, let guide, _): picture.guide = guide
+        case .live(_, _, let guide, _), .photo(_, _, _, let guide, _, _): picture.guide = guide
         default: picture.guide = nil
         }
 
@@ -345,14 +345,15 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func settingsChanged(_ sender: Any?) {
-        sequence.settings = BoothSettings(
-            // With a border, the menu isn't a choice, so keep the last real one.
-            photos: desk.border != nil ? sequence.settings.photos
-                : BoothSettings.photoChoices[max(photosMenu.indexOfSelectedItem, 0)],
-            countdown: BoothSettings.countdownChoices[max(countdownMenu.indexOfSelectedItem, 0)],
-            guestsCanStart: guestsStartBox.state == .on,
-            copies: BoothSettings.copyChoices[max(copiesMenu.indexOfSelectedItem, 0)])
-        sequence.settings.save(to: .standard)
+        // Start from what is there, so choices made in Settings are kept.
+        var settings = sequence.settings
+        // With a border, the photos menu isn't a choice, so keep the last real one.
+        if desk.border == nil { settings.photos = BoothSettings.photoChoices[max(photosMenu.indexOfSelectedItem, 0)] }
+        settings.countdown = BoothSettings.countdownChoices[max(countdownMenu.indexOfSelectedItem, 0)]
+        settings.guestsCanStart = guestsStartBox.state == .on
+        settings.copies = BoothSettings.copyChoices[max(copiesMenu.indexOfSelectedItem, 0)]
+        sequence.settings = settings
+        settings.save(to: .standard)
     }
 
     @objc private func sessionMenuChanged(_ sender: Any?) {

@@ -87,6 +87,70 @@ final class GroupSequenceTests: XCTestCase {
     }
 
     @MainActor
+    private func nextButton(_ rig: Rig) -> String? {
+        switch rig.sequence.scene {
+        case .photo(_, _, _, _, _, let next): return next
+        case .finished(_, _, _, _, let next): return next
+        default: return nil
+        }
+    }
+
+    @MainActor
+    func testTheBoothCanWaitForATapAfterEachPhotoAndGroup() async throws {
+        let rig = makeRig(photos: 2, review: 0.02)
+        rig.sequence.settings.photoHold = 0
+        rig.sequence.settings.groupHold = 0
+        rig.sequence.start()
+        for photo in 1...2 {
+            try await waitUntil { rig.sequence.stage == .review(photo: photo) }
+            XCTAssertEqual(nextButton(rig), photo == 1 ? "Next photo" : "Finish")
+            try await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertEqual(rig.sequence.stage, .review(photo: photo), "It must stay until someone taps")
+            rig.sequence.guestTapped()
+        }
+        try await waitUntil { rig.sequence.stage == .finished }
+        XCTAssertEqual(nextButton(rig), "Next group")
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(rig.sequence.stage, .finished)
+        // A USB button sends the space bar, so it must work here too.
+        rig.sequence.startKeyPressed()
+        XCTAssertEqual(rig.sequence.stage, .welcome)
+        XCTAssertEqual(rig.camera.captureCount, 2)
+    }
+
+    @MainActor
+    func testAWaitingPhotoSurvivesALooseCable() async throws {
+        let rig = makeRig(photos: 1)
+        rig.sequence.settings.photoHold = 0
+        rig.sequence.start()
+        try await waitUntil { rig.sequence.stage == .review(photo: 1) }
+        rig.camera.onEvent?(.statusChanged(.lost(reason: "Unplugged.")))
+        rig.sequence.guestTapped()
+        rig.camera.connect()
+        XCTAssertEqual(rig.sequence.stage, .review(photo: 1))
+        XCTAssertTrue(rig.sequence.isWaitingForTap)
+    }
+
+    @MainActor
+    func testChoosingATimeWhileItWaitsMovesItOn() async throws {
+        let rig = makeRig(photos: 1)
+        rig.sequence.settings.groupHold = 0
+        rig.sequence.start()
+        try await waitUntil { rig.sequence.stage == .finished }
+        rig.sequence.settings.groupHold = 5
+        XCTAssertNil(nextButton(rig))
+        try await waitUntil { rig.sequence.stage == .welcome }
+    }
+
+    func testTheTimesAreRemembered() throws {
+        let saved = try XCTUnwrap(UserDefaults(suiteName: "PhotoBoothTests-\(UUID().uuidString)"))
+        XCTAssertEqual(BoothSettings(from: saved), BoothSettings(), "Nothing saved yet, so the usual 4 and 12 seconds")
+        let mine = BoothSettings(photoHold: 0, groupHold: 60)
+        mine.save(to: saved)
+        XCTAssertEqual(BoothSettings(from: saved), mine)
+    }
+
+    @MainActor
     func testGuestsCannotStartWhenAHelperRunsIt() {
         let rig = makeRig()
         rig.sequence.settings.guestsCanStart = false
