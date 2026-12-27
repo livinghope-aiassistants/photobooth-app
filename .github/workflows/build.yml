@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# The Macs used here have Intel chips, like the photo booth Mac. The app is still
+# built for both kinds.
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -171,7 +173,7 @@ jobs:
   # way you would. If the update fails, the new version is hidden from booths.
   try-update:
     needs: publish
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     permissions:
       contents: write
