@@ -83,14 +83,14 @@ final class MacPrinter: PhotoPrinter {
 
     private static func data(settings info: NSPrintInfo) -> Data? {
         var data: Unmanaged<CFData>?
-        guard PMPrintSettingsCreateDataRepresentation(settings(of: info), &data, .init(kPMDataFormatXMLDefault)) == noErr
+        guard PMPrintSettingsCreateDataRepresentation(settings(of: info), &data, kPMDataFormatXMLDefault) == noErr
         else { return nil }
         return data?.takeRetainedValue() as Data?
     }
 
     private static func data(paper info: NSPrintInfo) -> Data? {
         var data: Unmanaged<CFData>?
-        guard PMPageFormatCreateDataRepresentation(format(of: info), &data, .init(kPMDataFormatXMLDefault)) == noErr
+        guard PMPageFormatCreateDataRepresentation(format(of: info), &data, kPMDataFormatXMLDefault) == noErr
         else { return nil }
         return data?.takeRetainedValue() as Data?
     }
