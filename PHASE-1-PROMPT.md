@@ -4,7 +4,7 @@
 
 The code for Milestones 1 to 5 is written, but it has not been tested with a real camera. The app loads Canon's EDSDK from `~/Canon SDK/EDSDK.framework` while it runs, so the SDK is never in this repository. Read `README.md` and the existing code first, and build on it instead of starting again. Ask me for my results from the two test checklists in the README, then fix what failed. Still to do from Milestone 5: a log file.
 
-Added after Phase 1 was planned, at my request: self-running groups with a countdown and one retake per photo, and a named folder for each session. They were tested with the simulated camera only. This replaces the "Not in Phase 1" list for those features, and photos now save as described in `README.md`. Printing, border designs and the on-screen border guide were added after that, tested with a pretend printer only. Next: the photo backlog.
+Added after Phase 1 was planned, at my request: self-running groups with a countdown and one retake per photo, and a named folder for each session. They were tested with the simulated camera only. This replaces the "Not in Phase 1" list for those features, and photos now save as described in `README.md`. Printing, border designs and the on-screen border guide were added after that, tested with a pretend printer only. The photo backlog, a border library and borders made with ChatGPT followed, tested with a stand-in for OpenAI only.
 
 ## Your job
 

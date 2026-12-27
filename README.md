@@ -4,7 +4,7 @@ A Mac photo booth app for a tethered Canon camera, with one screen for the opera
 
 **Where things stand.** The code for connecting a Canon, live view, taking photos and reconnecting is written. It has been tested against a fake camera that follows Canon's manual, but **not yet with a real camera**. Without Canon's SDK installed, the app uses a *simulated camera* and says so on screen.
 
-The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. Then it prints them, with your own border design if you choose one. Printing has been tested with a pretend printer, but **not yet with a real one**. The photo backlog comes next.
+The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. Then it prints them, with your own border design if you choose one. Printing has been tested with a pretend printer, but **not yet with a real one**. Making borders with ChatGPT has been tested with a stand-in for OpenAI's service, but **not yet with a real key**.
 
 ## Run the app on the photo booth Mac
 
@@ -31,18 +31,26 @@ If the guest screen is a touchscreen, macOS also needs the screen maker's Mac to
 ## Set up the printer
 
 1. Add the printer in **System Settings > Printers & Scanners**, with the software from its maker if it needs any.
-2. In the app, click **Printer Setup**. The normal Mac print window opens. Choose the printer, 4 x 6 paper and **borderless** if it's offered, then click **Use These Settings**. The app remembers all of it, so no window appears during an event.
-3. Choose **Testing > Print Test Page**. It prints your real layout with test pictures.
+2. In the app, click **Settings**, then **Printer**, then **Printer Setup**. The normal Mac print window opens. Choose the printer, 4 x 6 paper and **borderless** if it's offered, then click **Use These Settings**. The app remembers all of it, so no window appears during an event.
+3. Click **Print Test Page**. It prints your real layout with test pictures.
 
 Check the test page's edges. Borderless printers enlarge the picture a little and lose a thin strip around the outside, so keep important parts of a border away from the edge.
 
 On bigger paper, such as Letter, the 4 x 6 page prints at its true size in the middle, ready to cut out.
 
-## Use your own border
+## Add a border
 
-A border is a PNG with see-through areas where the photos go. PNG files can store how solid each dot is, which is called *alpha* or transparency.
+Click **Settings > Borders > Add Border**, or choose **Add Border...** in the border menu on the main window. Pick one or more pictures. Each goes into your border library, and the last one is used for this session right away.
 
-1. Start from a file in the `Border templates` folder, or make a page in one of these sizes:
+- To switch, pick another border from the menu on the main window. **No border** goes back to the plain layout.
+- The library is the folder `Pictures/Photo Booth/Borders`. Every event can use it.
+- Each session keeps its own copy as `Border.png`, so changing the library never changes an old event.
+
+### Pictures that already have photo spots
+
+A border is a PNG with see-through areas where the photos go. PNG files can store how solid each dot is, which is called *alpha* or transparency. The app finds the see-through areas by itself. You can have 1 to 8, in any shape, and decorations can poke into them. They fill in reading order: top to bottom, then left to right.
+
+To design your own, start from a file in the `Border templates` folder, or make a page in one of these sizes:
 
 | Print | Size in pixels |
 |---|---|
@@ -50,11 +58,30 @@ A border is a PNG with see-through areas where the photos go. PNG files can stor
 | Upright 4 x 6 | 1200 x 1800 |
 | Photo strip, printed two to a sheet | 600 x 1800 |
 
-2. Design around the windows. They can be any shape, and decorations can poke into them. You can have 1 to 8.
-3. Export it as a PNG with a **transparent background**.
-4. In the app, open your session and click **Choose Border**.
+### Any other picture
 
-The app finds the see-through areas by itself. They decide how many photos each group takes, in reading order: top to bottom, then left to right. Each session keeps its own copy as `Border.png`.
+If the picture has no see-through areas, the app asks where the photos should go. It fits the picture to the page and cuts the spots out. Your original file doesn't change.
+
+## Make a border with ChatGPT
+
+Click **Settings > Borders > Make One with ChatGPT**. Choose the photo spots, describe how it should look, and type any words it should say. The app adds the rest of the *prompt*, the instructions an AI model gets: the page size, the exact place of every photo and what to keep clear.
+
+There are two ways to make it:
+
+| | Make Border | Use ChatGPT Website |
+|---|---|---|
+| What you need | An OpenAI API key, saved in **Settings > ChatGPT** | Your normal ChatGPT account |
+| What it costs | OpenAI charges per picture, separately from ChatGPT Plus | Included in your ChatGPT plan's limits |
+| What you do | Wait a minute or two | Paste the prompt, drag in the layout guide, save the picture, click **Add Border** |
+
+Either way, the app cuts the photo spots itself instead of trusting the AI to put them in the right place. So every border fits exactly.
+
+- Check the spelling before you keep a border. AI pictures sometimes get letters wrong.
+- Only your description and a blank layout guide are sent. Guests' photos never are.
+- An *API key* works like a password for one program. The app keeps it in the Mac's Keychain, never in a file or on GitHub. Set a spending limit in OpenAI's billing settings.
+- The model's name is in `ImageService.swift`. If OpenAI retires it, change it there.
+
+## What guests see
 
 While guests pose, everything the border will hide is solid gray, with a white line where it starts. If you can see yourself inside the line, you're in the print.
 
@@ -83,12 +110,26 @@ If something goes wrong:
 - **The printer runs out of paper:** guests see "Ask a team member for your print", and you see what's wrong. The Mac keeps the prints in line and sends them once it's fixed.
 - **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos. **Print Last Again** prints the last page once more.
 
+### The photo backlog
+
+Click **Photo Backlog** to see every group from this session. The booth keeps running while it's open.
+
+- Click a group to see its page and each photo. Print any of them, up to 10 copies.
+- Tick several groups, then click **Print Ticked**. It asks first if that's more than 10 sheets.
+- Type a group number to find it, or show only **Not printed yet** or **OK to post**.
+- Tick **OK to post online** once everyone in the photos has agreed. Copies go in the `OK to post` folder, ready to share later. Untick it, and the copies are removed. The originals never move.
+- For an earlier event, pick it from the **Session** menu first.
+
+"Printed" means the Mac accepted the print. The app can't see whether the paper came out.
+
 ### Where the photos go
 
 ```
 Pictures/Photo Booth/2026-12-26 Spring Banquet/
     Single photos/   Group 001 photo 1.JPG, Group 001 photo 2.JPG ...
     Layouts/         Group 001 layout.JPG, the finished page
+    OK to post/      copies of the pictures you marked for sharing
+    Print log.csv    one line for each print, which opens in Excel or Numbers
     Border.png       this session's border, if it has one
     Retakes/         the first try, when a guest took a photo again
 ```
@@ -165,8 +206,11 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | 12 | Start a group and tap **Take it again** on one photo | A new countdown. Both tries are kept, the first one in `Retakes` |
 | 13 | Click **New Session** and type a name | The name on the guest screen, and a new folder with today's date |
 | 14 | Click **Pause Booth** during a countdown, then **Resume Booth** | Guests see "One moment, please", then get a full new countdown |
-| 15 | Choose `Border templates/Upright 4x6 - 2 photos.png` as the border and start a group | Gray at the sides with a white line, 2 photos, then a page with the gray border |
-| 16 | Leave it running for 15 minutes | Still about 30 frames per second |
+| 15 | Click **Settings > Add Border**, choose `Border templates/Upright 4x6 - 2 photos.png` and start a group | Gray at the sides with a white line, 2 photos, then a page with the gray border |
+| 16 | Add an ordinary photo or drawing as a border | A question about where the photos go, then a border with those spots cut out |
+| 17 | Open **Photo Backlog** and tick **OK to post online** for a group | Copies of its pictures in the `OK to post` folder |
+| 18 | Make a border with ChatGPT, either way | Your design with the photo spots in the right place |
+| 19 | Leave it running for 15 minutes | Still about 30 frames per second |
 
 Write down anything that looks wrong, or take a screenshot with Shift + Command + 3.
 
@@ -176,13 +220,14 @@ Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real p
 
 | # | Do this | You should see |
 |---|---|---|
-| 1 | Click **Printer Setup** and choose your printer | Its name in the **Prints** row |
-| 2 | Choose **Testing > Print Test Page** | One page, with nothing important cut off |
+| 1 | Click **Settings > Printer > Printer Setup** and choose your printer | Its name in the **Prints** row |
+| 2 | Click **Print Test Page** | One page, with nothing important cut off |
 | 3 | Run a group | One print, with nobody touching anything |
 | 4 | Stand half behind the white line in a photo | The same half of you missing from the print |
 | 5 | Tap **Print another copy** 3 times | 3 more prints, then the button goes away |
 | 6 | Take the paper out and run a group | "Ask a team member for your print", and a message on your screen |
 | 7 | Put the paper back | The waiting print comes out |
+| 8 | Print one page and one single photo from **Photo Backlog** | Both prints, and "Printed" counts that go up |
 
 Not every printer tells the Mac when it's out of paper. If step 6 shows no message, write down the printer's model.
 
@@ -206,6 +251,8 @@ Each time code is pushed here, GitHub builds the app, runs the tests, then opens
 | `PhotoBooth/Displays` | Decides which screen belongs to the guests |
 | `PhotoBooth/Screens` | The operator and guest windows |
 | `PhotoBooth/Printing` | Reads borders, makes the finished page and sends it to the printer |
+| `PhotoBooth/Borders` | The border library, cutting photo spots, and making borders with ChatGPT |
+| `PhotoBooth/Backlog` | Turns a session's folder back into groups to look at and reprint |
 | `PhotoBooth/Storage` | Makes the session folders, and names and saves photos without replacing any |
 | `PhotoBoothTests` | Automatic checks of the rules above |
 

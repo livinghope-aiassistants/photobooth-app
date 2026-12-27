@@ -198,7 +198,8 @@ final class ToolWindowTests: XCTestCase {
             let frames = controls.map { ($0, $0.convert($0.bounds, to: content)) }
             for (index, first) in frames.enumerated() {
                 XCTAssertTrue(content.bounds.insetBy(dx: -4, dy: -4).contains(first.1), "\(first.0) is cut off at \(size): \(first.1)", line: line)
-                for second in frames[(index + 1)...] {
+                for second in frames[(index + 1)...] where !second.0.isDescendant(of: first.0)
+                    && !first.0.isDescendant(of: second.0) {
                     let overlap = first.1.insetBy(dx: 3, dy: 3).intersection(second.1.insetBy(dx: 3, dy: 3))
                     XCTAssertTrue(overlap.isEmpty, "\(first.0) covers \(second.0) at \(size): \(overlap)", line: line)
                 }
