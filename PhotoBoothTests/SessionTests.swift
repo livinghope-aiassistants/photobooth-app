@@ -78,7 +78,7 @@ final class SessionTests: XCTestCase {
 
     func testBoothSettingsAreRemembered() {
         XCTAssertEqual(BoothSettings(from: settings), BoothSettings())
-        let changed = BoothSettings(photos: 4, countdown: 10, guestsCanStart: false)
+        let changed = BoothSettings(photos: 4, countdown: 10, guestsCanStart: false, copies: 0)
         changed.save(to: settings)
         XCTAssertEqual(BoothSettings(from: settings), changed)
     }

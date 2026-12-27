@@ -10,8 +10,10 @@ final class ScreenTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let booth = BoothController(camera: SimulatedCameraProvider(),
                                     store: PhotoStore(folder: folder, prefix: "TEST"))
-        let sequence = GroupSequence(booth: booth, settings: BoothSettings())
-        let controller = OperatorWindowController(booth: booth, sequence: sequence, displays: DisplayManager())
+        let session = try XCTUnwrap(BoothSession(folder: folder.appendingPathComponent("2026-12-26 Test")))
+        let desk = PrintDesk(printer: MacPrinter(), session: session)
+        let sequence = GroupSequence(booth: booth, settings: BoothSettings(), printMaker: desk)
+        let controller = OperatorWindowController(booth: booth, sequence: sequence, desk: desk, displays: DisplayManager())
         let long = try XCTUnwrap(BoothSession(folder: folder.appendingPathComponent(
             "2026-12-26 The Living Hope Daddy Daughter Date Night And Dessert Party")))
         controller.showSessions([long], current: long)
@@ -19,7 +21,7 @@ final class ScreenTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
 
         // Check the normal size and the smallest size the window allows.
-        for size in [NSSize(width: 1180, height: 720), window.contentMinSize] {
+        for size in [NSSize(width: 1180, height: 760), window.contentMinSize] {
             window.setContentSize(size)
             content.layoutSubtreeIfNeeded()
             print("LAYOUT window \(content.bounds.size)")
@@ -28,7 +30,8 @@ final class ScreenTests: XCTestCase {
             let buttons = views.compactMap { $0 as? NSButton }
             for title in ["Capture", "Start Photos", "Pause Booth", "New Session", "Connect Camera",
                           "Swap Screens", "Hide Guest Screen", "Open Photos Folder",
-                          "Guests can start it themselves"] {
+                          "Guests can start it themselves", "Choose Border", "Remove Border",
+                          "Printer Setup", "Print Last Again"] {
                 let button = try XCTUnwrap(buttons.first { $0.title == title }, "\(title) is missing")
                 let frame = button.convert(button.bounds, to: content)
                 print("LAYOUT \(title) \(frame)")
@@ -71,6 +74,8 @@ final class ScreenTests: XCTestCase {
     @MainActor
     func testGuestScreensFitAndTheButtonsWork() throws {
         let image = try XCTUnwrap(TestPicture.makeFrame(seconds: 1))
+        let strip = try XCTUnwrap(PrintLayout.plain(photos: 3).compose(photos: [image], title: "Test", day: "Today"))
+        let sideways = try XCTUnwrap(PrintLayout.plain(photos: 1).compose(photos: [image], title: "Test", day: "Today"))
         let view = GuestView()
         var taps = 0
         var retakes = 0
@@ -81,11 +86,17 @@ final class ScreenTests: XCTestCase {
             .waiting,
             .welcome(title: "Spring Banquet", detail: "We'll take 3 photos for you", showsStart: true),
             .welcome(title: long, detail: "We'll take 3 photos for you", showsStart: true),
-            .live(caption: "Last one, big finish! Photo 4 of 4", number: nil),
-            .live(caption: nil, number: 10),
-            .photo(image, caption: "Looking great!", showsRetake: true),
-            .finished(photos: [image]),
-            .finished(photos: [image, image, image, image])
+            .live(caption: "Last one, big finish! Photo 4 of 4", number: nil, guide: image),
+            .live(caption: nil, number: 10, guide: image),
+            .photo(image, caption: "Looking great!", showsRetake: true, guide: image),
+            .making,
+            .finished(pictures: [image], title: "All done!", detail: "Your photos are saved. Thank you!", extraButton: nil),
+            .finished(pictures: [image, image, image, image], title: "Your photos are saved",
+                      detail: "Ask a team member for your print", extraButton: nil),
+            .finished(pictures: [strip], title: "Printing now!", detail: "2 copies are on their way",
+                      extraButton: "Print another copy"),
+            .finished(pictures: [sideways], title: "Printing now!", detail: "Your copy is on its way",
+                      extraButton: "Print another copy")
         ]
         for size in [NSSize(width: 1280, height: 720), NSSize(width: 1920, height: 1080), NSSize(width: 720, height: 1280)] {
             view.setFrameSize(size)
@@ -93,7 +104,8 @@ final class ScreenTests: XCTestCase {
                 view.show(scene)
                 view.layoutSubtreeIfNeeded()
                 let shown = view.subviews.filter { !$0.isHidden }
-                let words = shown.filter { !($0 is PictureView) }
+                // The big picture sits behind the words. Everything else needs its own space.
+                let words = shown.filter { !($0 is PictureView) || $0.frame.width < view.bounds.width - 1 }
                 for item in shown {
                     XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(item.frame),
                                   "\(item) is cut off at \(size): \(item.frame)")
@@ -113,13 +125,22 @@ final class ScreenTests: XCTestCase {
         view.touched(at: NSPoint(x: 640, y: 360))
         XCTAssertEqual(taps, 1)
 
-        view.show(.photo(image, caption: "Looking great!", showsRetake: true))
+        view.show(.photo(image, caption: "Looking great!", showsRetake: true, guide: image))
         view.layoutSubtreeIfNeeded()
         view.touched(at: NSPoint(x: 640, y: 100))
         XCTAssertEqual(retakes, 0, "Only the button takes the photo again")
         let button = try XCTUnwrap(view.subviews.compactMap { $0 as? PillView }.first { $0.text == "Take it again" })
         view.touched(at: NSPoint(x: button.frame.midX, y: button.frame.midY))
         XCTAssertEqual(retakes, 1)
+        XCTAssertEqual(taps, 1)
+
+        var extras = 0
+        view.onExtraCopy = { extras += 1 }
+        view.show(.finished(pictures: [strip], title: "Test", detail: "Test", extraButton: "Print another copy"))
+        view.layoutSubtreeIfNeeded()
+        let more = try XCTUnwrap(view.subviews.compactMap { $0 as? PillView }.first { $0.text == "Print another copy" })
+        view.touched(at: NSPoint(x: more.frame.midX, y: more.frame.midY))
+        XCTAssertEqual(extras, 1)
         XCTAssertEqual(taps, 1)
     }
 

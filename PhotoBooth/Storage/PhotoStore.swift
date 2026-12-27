@@ -34,8 +34,9 @@ final class PhotoStore: @unchecked Sendable {
     }
 
     /// Saves a photo and returns where it went. A photo that belongs to a group is
-    /// named after it. Any other photo is named after the time it was taken.
-    func save(_ data: Data, fileExtension: String, as shot: Shot? = nil, date: Date = Date()) throws -> URL {
+    /// named after it. Without a shot or a name, it is named after the time.
+    func save(_ data: Data, fileExtension: String, as shot: Shot? = nil, named name: String? = nil,
+              date: Date = Date()) throws -> URL {
         try createFolder()
 
         // Write to a temporary name first and rename it at the end. If the power
@@ -46,8 +47,8 @@ final class PhotoStore: @unchecked Sendable {
             // The new photo is safely on the disk now, so the old one can move over.
             if let shot, shot.isRetake { try setAside(shot) }
             let destination: URL
-            if let shot {
-                destination = PhotoStore.freeURL(in: folder, name: shot.name, fileExtension: fileExtension)
+            if let name = shot?.name ?? name {
+                destination = PhotoStore.freeURL(in: folder, name: name, fileExtension: fileExtension)
             } else {
                 destination = nextFreeURL(fileExtension: fileExtension, date: date)
             }

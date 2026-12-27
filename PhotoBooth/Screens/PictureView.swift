@@ -9,6 +9,8 @@ import QuartzCore
 final class PictureView: NSView {
 
     private let pictureLayer = CALayer()
+    /// Sits inside the picture's layer, so it is mirrored along with the picture.
+    private let guideLayer = CALayer()
 
     /// Flips the picture left to right, like a mirror.
     var isMirrored = false {
@@ -21,12 +23,22 @@ final class PictureView: NSView {
         }
     }
 
+    /// Marks where the border of the print falls. It has the same shape as the
+    /// camera's pictures, so the two line up at any size.
+    var guide: CGImage? {
+        didSet {
+            if guide !== oldValue { withoutAnimation { guideLayer.contents = guide } }
+        }
+    }
+
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
         layer?.masksToBounds = true
         pictureLayer.contentsGravity = .resizeAspect
+        guideLayer.contentsGravity = .resizeAspect
+        pictureLayer.addSublayer(guideLayer)
         layer?.addSublayer(pictureLayer)
     }
 
@@ -44,6 +56,7 @@ final class PictureView: NSView {
         withoutAnimation {
             pictureLayer.bounds = CGRect(origin: .zero, size: bounds.size)
             pictureLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            guideLayer.frame = pictureLayer.bounds
             pictureLayer.transform = isMirrored
                 ? CATransform3DMakeScale(-1, 1, 1)
                 : CATransform3DIdentity

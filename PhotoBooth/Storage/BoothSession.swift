@@ -14,6 +14,10 @@ struct BoothSession: Equatable {
 
     var folderName: String { folder.lastPathComponent }
     var photosFolder: URL { folder.appendingPathComponent("Single photos") }
+    /// The finished pages, ready to print again.
+    var layoutsFolder: URL { folder.appendingPathComponent("Layouts") }
+    /// This session's own copy of its border design.
+    var borderFile: URL { folder.appendingPathComponent("Border.png") }
 
     /// Reads the day and name back out of a folder. Returns nil for other folders.
     init?(folder: URL) {

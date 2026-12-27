@@ -19,6 +19,12 @@ final class GuestWindowController {
         set { content.onRetake = newValue }
     }
 
+    /// Guests tapped "Print another copy".
+    var onExtraCopy: (() -> Void)? {
+        get { content.onExtraCopy }
+        set { content.onExtraCopy = newValue }
+    }
+
     func showFrame(_ image: CGImage) {
         content.showFrame(image)
     }

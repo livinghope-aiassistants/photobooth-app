@@ -7,9 +7,13 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     /// Asks the app to open another session, or make a new one.
     var onChooseSession: ((BoothSession) -> Void)?
     var onNewSession: (() -> Void)?
+    var onChooseBorder: (() -> Void)?
+    var onRemoveBorder: (() -> Void)?
+    var onPrinterSetup: (() -> Void)?
 
     private let booth: BoothController
     private let sequence: GroupSequence
+    private let desk: PrintDesk
     private let displays: DisplayManager
 
     private let picture = PictureView()
@@ -35,6 +39,13 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let guestsStartBox = NSButton(checkboxWithTitle: "Guests can start it themselves", target: nil, action: nil)
     private let numberLabel = NSTextField(labelWithString: "")
 
+    private let copiesMenu = NSPopUpButton()
+    private let borderButton = NSButton()
+    private let removeBorderButton = NSButton()
+    private let printerButton = NSButton()
+    private let printAgainButton = NSButton()
+    private let printerLabel = NSTextField(labelWithString: "")
+
     private var sessions: [BoothSession] = []
 
     /// What each line of the guest screen menu stands for.
@@ -42,16 +53,17 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private var isLive = false
     private var frameRateTimer: Timer?
 
-    init(booth: BoothController, sequence: GroupSequence, displays: DisplayManager) {
+    init(booth: BoothController, sequence: GroupSequence, desk: PrintDesk, displays: DisplayManager) {
         self.booth = booth
         self.sequence = sequence
+        self.desk = desk
         self.displays = displays
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 720),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Photo Booth"
-        window.contentMinSize = NSSize(width: 960, height: 640)
+        window.contentMinSize = NSSize(width: 960, height: 690)
         // A full-screen window can't be moved, which would break Swap Screens.
         window.collectionBehavior = [.fullScreenNone]
         super.init(window: window)
@@ -59,7 +71,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         buildLayout(in: window)
         // Setting up the layout can shrink the window, so set its size afterward.
-        window.setContentSize(NSSize(width: 1180, height: 720))
+        window.setContentSize(NSSize(width: 1180, height: 760))
         window.center()
         refresh()
 
@@ -111,6 +123,15 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             isLive = false
             picture.image = nil
         }
+        // When a group is done, show the finished page.
+        if sequence.stage == .finished, let page = sequence.page {
+            isLive = false
+            picture.image = page
+        }
+        switch sequence.scene {
+        case .live(_, _, let guide), .photo(_, _, _, let guide): picture.guide = guide
+        default: picture.guide = nil
+        }
 
         switch booth.status {
         case .connected(let name):
@@ -126,10 +147,14 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         if booth.message.isError {
             let help = sequence.needsHelp ? sequence.operatorText : nil
             messageLabel.stringValue = [booth.message.text, help].compactMap { $0 }.joined(separator: " ")
+            messageLabel.textColor = .systemRed
+        } else if let problem = desk.problem ?? (desk.hasPrinter ? desk.printer.report.problem : nil) {
+            messageLabel.stringValue = [problem, sequence.operatorText].compactMap { $0 }.joined(separator: " ")
+            messageLabel.textColor = .systemOrange
         } else {
             messageLabel.stringValue = sequence.operatorText ?? booth.message.text
+            messageLabel.textColor = .labelColor
         }
-        messageLabel.textColor = booth.message.isError ? .systemRed : .labelColor
         if case .counting(_, let left) = sequence.stage, case .live = sequence.scene {
             numberLabel.stringValue = "\(left)"
         } else {
@@ -145,7 +170,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         sessionMenu.isEnabled = canChangeSession
         newSessionButton.isEnabled = canChangeSession
         let settings = sequence.settings
-        photosMenu.selectItem(at: BoothSettings.photoChoices.firstIndex(of: settings.photos) ?? 0)
+        refreshPrinting(canChange: canChangeSession)
         countdownMenu.selectItem(at: BoothSettings.countdownChoices.firstIndex(of: settings.countdown) ?? 0)
         guestsStartBox.state = settings.guestsCanStart ? .on : .off
         connectButton.isEnabled = !booth.status.isConnected && booth.status != .connecting
@@ -162,6 +187,39 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
         refreshGuestMenu()
         updateFrameRate()
+    }
+
+    private func refreshPrinting(canChange: Bool) {
+        // A border decides how many photos there are, so the menu just reports it.
+        let hasBorder = desk.border != nil
+        let count = sequence.photoCount
+        let titles = hasBorder ? [count == 1 ? "1 photo (border)" : "\(count) photos (border)"]
+            : BoothSettings.photoChoices.map { $0 == 1 ? "1 photo" : "\($0) photos" }
+        if photosMenu.itemTitles != titles {
+            photosMenu.removeAllItems()
+            photosMenu.addItems(withTitles: titles)
+        }
+        photosMenu.isEnabled = !hasBorder && canChange
+        if !hasBorder {
+            photosMenu.selectItem(at: BoothSettings.photoChoices.firstIndex(of: sequence.settings.photos) ?? 0)
+        }
+
+        copiesMenu.selectItem(at: BoothSettings.copyChoices.firstIndex(of: sequence.settings.copies) ?? 0)
+        borderButton.title = hasBorder ? "Change Border" : "Choose Border"
+        borderButton.isEnabled = canChange
+        removeBorderButton.isEnabled = hasBorder && canChange
+        printAgainButton.isEnabled = desk.lastPage != nil && desk.hasPrinter
+
+        let report = desk.printer.report
+        if let name = desk.printer.name {
+            var words = report.problem == nil ? name : "\(name): needs attention"
+            if report.waiting > 0 { words += ", \(report.waiting) in line" }
+            printerLabel.stringValue = words
+        } else {
+            printerLabel.stringValue = "No printer chosen"
+        }
+        printerLabel.toolTip = printerLabel.stringValue
+        printerLabel.textColor = report.problem == nil && desk.hasPrinter ? .secondaryLabelColor : .systemOrange
     }
 
     private func setStatus(_ text: String, color: NSColor) {
@@ -229,9 +287,12 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func settingsChanged(_ sender: Any?) {
         sequence.settings = BoothSettings(
-            photos: BoothSettings.photoChoices[max(photosMenu.indexOfSelectedItem, 0)],
+            // With a border, the menu isn't a choice, so keep the last real one.
+            photos: desk.border != nil ? sequence.settings.photos
+                : BoothSettings.photoChoices[max(photosMenu.indexOfSelectedItem, 0)],
             countdown: BoothSettings.countdownChoices[max(countdownMenu.indexOfSelectedItem, 0)],
-            guestsCanStart: guestsStartBox.state == .on)
+            guestsCanStart: guestsStartBox.state == .on,
+            copies: BoothSettings.copyChoices[max(copiesMenu.indexOfSelectedItem, 0)])
         sequence.settings.save(to: .standard)
     }
 
@@ -239,6 +300,22 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         let index = sessionMenu.indexOfSelectedItem
         guard sessions.indices.contains(index) else { return }
         onChooseSession?(sessions[index])
+    }
+
+    @objc private func borderClicked(_ sender: Any?) {
+        onChooseBorder?()
+    }
+
+    @objc private func removeBorderClicked(_ sender: Any?) {
+        onRemoveBorder?()
+    }
+
+    @objc private func printerClicked(_ sender: Any?) {
+        onPrinterSetup?()
+    }
+
+    @objc private func printAgainClicked(_ sender: Any?) {
+        desk.printLast(copies: 1)
     }
 
     @objc private func newSessionClicked(_ sender: Any?) {
@@ -287,9 +364,15 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
         startButton.bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
 
-        photosMenu.addItems(withTitles: BoothSettings.photoChoices.map { $0 == 1 ? "1 photo" : "\($0) photos" })
+        set(up: borderButton, title: "Choose Border", action: #selector(borderClicked(_:)))
+        set(up: removeBorderButton, title: "Remove Border", action: #selector(removeBorderClicked(_:)))
+        set(up: printerButton, title: "Printer Setup", action: #selector(printerClicked(_:)))
+        set(up: printAgainButton, title: "Print Last Again", action: #selector(printAgainClicked(_:)))
+        copiesMenu.addItems(withTitles: BoothSettings.copyChoices.map {
+            $0 == 0 ? "Don't print" : $0 == 1 ? "Print 1 copy" : "Print \($0) copies"
+        })
         countdownMenu.addItems(withTitles: BoothSettings.countdownChoices.map { "\($0) second countdown" })
-        for menu in [photosMenu, countdownMenu] {
+        for menu in [photosMenu, countdownMenu, copiesMenu] {
             menu.target = self
             menu.action = #selector(settingsChanged(_:))
         }
@@ -321,6 +404,12 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         top.spacing = 16
         let sessionRow = NSStackView(views: [heading("Session"), sessionMenu, newSessionButton, folderButton])
         sessionRow.spacing = 10
+        // A long printer name is shortened with dots. Hover over it to read it all.
+        printerLabel.lineBreakMode = .byTruncatingTail
+        printerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderButton, removeBorderButton,
+                                           printerButton, printAgainButton, printerLabel])
+        printRow.spacing = 10
         let settingsRow = NSStackView(views: [photosMenu, countdownMenu, guestsStartBox])
         settingsRow.spacing = 12
         let buttonRow = NSStackView(views: [pauseButton, captureButton, startButton])
@@ -339,7 +428,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         sidebar.setCustomSpacing(20, after: connectButton)
         sidebar.setCustomSpacing(20, after: guestButton)
 
-        for view in [sessionRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, buttonRow] {
+        for view in [sessionRow, printRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, buttonRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -357,7 +446,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             sessionRow.topAnchor.constraint(equalTo: content.topAnchor, constant: gap),
             sessionRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
             sessionRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -gap),
-            top.topAnchor.constraint(equalTo: sessionRow.bottomAnchor, constant: gap),
+            printRow.topAnchor.constraint(equalTo: sessionRow.bottomAnchor, constant: 10),
+            printRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
+            printRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -gap),
+            top.topAnchor.constraint(equalTo: printRow.bottomAnchor, constant: gap),
             top.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
             top.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
 

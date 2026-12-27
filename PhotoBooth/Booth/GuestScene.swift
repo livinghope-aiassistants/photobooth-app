@@ -7,8 +7,11 @@ enum GuestScene {
     case waiting
     case welcome(title: String, detail: String, showsStart: Bool)
     /// Live view, with words at the bottom and sometimes a big number.
-    case live(caption: String?, number: Int?)
+    /// The guide marks where the border falls. See PrintMath.guide.
+    case live(caption: String?, number: Int?, guide: CGImage?)
     /// The picture is nil if the photo saved but can't be shown.
-    case photo(CGImage?, caption: String?, showsRetake: Bool)
-    case finished(photos: [CGImage])
+    case photo(CGImage?, caption: String?, showsRetake: Bool, guide: CGImage?)
+    case making
+    /// Shows the finished page, or the separate photos if there is no page.
+    case finished(pictures: [CGImage], title: String, detail: String, extraButton: String?)
 }

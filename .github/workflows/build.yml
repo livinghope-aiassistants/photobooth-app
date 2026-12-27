@@ -42,6 +42,17 @@ jobs:
           codesign --verify --deep --strict "$APP"
           ditto -c -k --keepParent "$APP" PhotoBooth-app.zip
 
+      # A pretend network printer that comes with macOS. It accepts prints and keeps
+      # them as files, so printing is tested without paper.
+      - name: Set up a pretend printer
+        run: |
+          mkdir -p prints
+          ippeveprinter -d "$PWD/prints" -k -p 8631 -f application/pdf,image/urf,image/pwg-raster,image/jpeg TestPrinter > printer.log 2>&1 &
+          sleep 3
+          lpadmin -p TestPrinter -E -v ipp://localhost:8631/ipp/print -m everywhere
+          lpstat -p TestPrinter
+          defaults write com.churchlh.photobooth printerName TestPrinter
+
       - name: Open the app and photograph the screen
         run: |
           open build/Build/Products/Release/PhotoBooth.app
@@ -59,11 +70,39 @@ jobs:
           screencapture -x screenshots/2-countdown.png || true
           sleep 5
           screencapture -x screenshots/3-review.png || true
-          sleep 22
+          sleep 27
           screencapture -x screenshots/4-finished.png || true
           pgrep -x PhotoBooth
           find "$HOME/Pictures" -name "Group*" | sort
           test "$(find "$HOME/Pictures/Photo Booth Simulated" -name "Group 001 photo *.JPG" | wc -l)" -eq 3
+          test "$(find "$HOME/Pictures/Photo Booth Simulated" -name "Group 001 layout.JPG" | wc -l)" -eq 1
+          echo "Prints received:"; ls -la prints
+          lpoptions -p TestPrinter | tr ' ' '\n' | grep printer-state || true
+          test "$(ls prints | wc -l)" -ge 1
+
+      # Now with a border: it has two windows, so the group should take two photos.
+      - name: Run one group with a border
+        run: |
+          osascript -e 'quit app "PhotoBooth"' || pkill -x PhotoBooth
+          sleep 2
+          SESSION="$(find "$HOME/Pictures/Photo Booth Simulated" -maxdepth 1 -name "20*" | head -1)"
+          cp "Border templates/Upright 4x6 - 2 photos.png" "$SESSION/Border.png"
+          open build/Build/Products/Release/PhotoBooth.app
+          sleep 6
+          osascript -e 'tell application "System Events" to keystroke " "'
+          sleep 2
+          screencapture -x screenshots/5-border-guide.png || true
+          sleep 20
+          screencapture -x screenshots/6-border-finished.png || true
+          find "$SESSION" -name "Group 002*" | sort
+          test "$(find "$SESSION" -name "Group 002 photo *.JPG" | wc -l)" -eq 2
+          test "$(find "$SESSION" -name "Group 002 layout.JPG" | wc -l)" -eq 1
+          test "$(ls prints | wc -l)" -ge 2
+          cp "$SESSION"/Layouts/*.JPG screenshots/
+
+      - name: Show the pretend printer's log
+        if: always()
+        run: tail -30 printer.log || true
 
       - uses: actions/upload-artifact@v4
         with:

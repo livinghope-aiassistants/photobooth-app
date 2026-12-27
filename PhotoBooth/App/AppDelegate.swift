@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Builds the pieces of the app and connects them to each other.
 ///
@@ -9,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var booth: BoothController?
     private var sequence: GroupSequence?
+    private var printer: MacPrinter?
+    private var desk: PrintDesk?
     private var library: SessionLibrary?
     private var session: BoothSession?
     private var keyMonitor: Any?
@@ -49,9 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let booth = BoothController(camera: camera, store: PhotoStore(folder: session.photosFolder), note: note)
-        let sequence = GroupSequence(booth: booth, settings: BoothSettings(from: .standard))
+        let printer = MacPrinter()
+        let desk = PrintDesk(printer: printer, session: session)
+        let sequence = GroupSequence(booth: booth, settings: BoothSettings(from: .standard), printMaker: desk)
         let displays = DisplayManager()
-        let operatorWindow = OperatorWindowController(booth: booth, sequence: sequence, displays: displays)
+        let operatorWindow = OperatorWindowController(booth: booth, sequence: sequence, desk: desk, displays: displays)
         let guestWindow = GuestWindowController()
 
         booth.onFrame = { [weak operatorWindow, weak guestWindow] image in
@@ -65,12 +70,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         booth.onChange = redraw
         sequence.onChange = redraw
+        desk.onChange = redraw
         sequence.onGroupStart = { [weak self] in
             guard let self, let session = self.session else { return }
             self.library?.markInUse(session)
         }
         guestWindow.onTap = { [weak sequence] in sequence?.guestTapped() }
         guestWindow.onRetake = { [weak sequence] in sequence?.retake() }
+        guestWindow.onExtraCopy = { [weak sequence] in sequence?.printExtra() }
+        operatorWindow.onChooseBorder = { [weak self] in self?.chooseBorder() }
+        operatorWindow.onRemoveBorder = { [weak self] in self?.removeBorder() }
+        operatorWindow.onPrinterSetup = { [weak self] in
+            self?.whilePaused { self?.printer?.setUp() }
+        }
         operatorWindow.onChooseSession = { [weak self] chosen in self?.open(named: chosen.folderName) }
         operatorWindow.onNewSession = { [weak self] in self?.askForNewSession() }
         displays.operatorWindow = operatorWindow.window
@@ -83,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.booth = booth
         self.sequence = sequence
         self.library = library
+        self.printer = printer
+        self.desk = desk
         self.displays = displays
         self.operatorWindow = operatorWindow
         self.guestWindow = guestWindow
@@ -168,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ newSession: BoothSession) {
         guard let library else { return }
         session = newSession
+        desk?.use(newSession)
         operatorWindow?.showSessions(library.all(), current: newSession)
         sequence?.sessionChanged(title: newSession.name == SessionLibrary.testName ? "Photo Booth" : newSession.name)
     }
@@ -186,12 +201,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func askForNewSession() {
-        guard let library, sequence?.isRunning == false else { return }
-        // Keep guests from starting a group while you type.
+        guard sequence?.isRunning == false else { return }
+        whilePaused { makeNewSession() }
+    }
+
+    /// Keeps guests from starting a group while you are in the middle of something.
+    private func whilePaused(_ work: () -> Void) {
         let wasPaused = sequence?.isPaused ?? false
         sequence?.pause()
-        defer { if !wasPaused { sequence?.resume() } }
+        work()
+        if !wasPaused { sequence?.resume() }
+    }
 
+    private func makeNewSession() {
+        guard let library else { return }
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         field.placeholderString = "Spring Banquet"
         let alert = NSAlert()
@@ -211,6 +234,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             showProblem("The session folder can't be made", error)
         }
+    }
+
+    // MARK: - Borders and printing
+
+    private func chooseBorder() {
+        guard let desk, let session, sequence?.isRunning == false else { return }
+        whilePaused {
+            let panel = NSOpenPanel()
+            panel.message = "Choose a PNG with see-through areas where the photos go."
+            panel.prompt = "Use This Border"
+            panel.allowedContentTypes = [.png]
+            guard panel.runModal() == .OK, let file = panel.url else { return }
+            do {
+                try desk.chooseBorder(file, for: session)
+            } catch {
+                showProblem("That border can't be used", error)
+            }
+        }
+    }
+
+    private func removeBorder() {
+        guard let desk, let session, sequence?.isRunning == false else { return }
+        do {
+            try desk.removeBorder(for: session)
+        } catch {
+            showProblem("The border can't be removed", error)
+        }
+    }
+
+    @objc private func printTestPage(_ sender: Any?) {
+        guard let desk, let sequence, !desk.printTestPage(chosen: sequence.settings.photos) else { return }
+        let alert = NSAlert()
+        alert.messageText = "The test page didn't print"
+        alert.informativeText = "Click Printer Setup and choose a printer first."
+        alert.runModal()
     }
 
     // MARK: - A physical start button
@@ -264,6 +322,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let plugIn = testMenu.addItem(withTitle: "Plug Simulated Camera Back In",
                                       action: #selector(plugInCamera(_:)), keyEquivalent: "")
         plugIn.target = self
+        let page = testMenu.addItem(withTitle: "Print Test Page",
+                                    action: #selector(printTestPage(_:)), keyEquivalent: "")
+        page.target = self
         let testItem = NSMenuItem()
         testItem.submenu = testMenu
         bar.addItem(testItem)
