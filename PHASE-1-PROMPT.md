@@ -4,6 +4,8 @@
 
 The code for Milestones 1 to 5 is written, but it has not been tested with a real camera. The app loads Canon's EDSDK from `~/Canon SDK/EDSDK.framework` while it runs, so the SDK is never in this repository. Read `README.md` and the existing code first, and build on it instead of starting again. Ask me for my results from the two test checklists in the README, then fix what failed. Still to do from Milestone 5: a log file.
 
+Added after Phase 1 was planned, at my request: self-running groups with a countdown and one retake per photo, and a named folder for each session. They were tested with the simulated camera only. This replaces the "Not in Phase 1" list for those features, and photos now save as described in `README.md`. Next: printing with layouts, the border overlay, then the photo backlog.
+
 ## Your job
 
 Build a small native macOS app that proves one thing: this Mac can run a Canon camera as a two-screen photo booth.

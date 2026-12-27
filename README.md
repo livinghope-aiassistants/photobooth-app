@@ -4,6 +4,8 @@ A Mac photo booth app for a tethered Canon camera, with one screen for the opera
 
 **Where things stand.** The code for connecting a Canon, live view, taking photos and reconnecting is written. It has been tested against a fake camera that follows Canon's manual, but **not yet with a real camera**. Without Canon's SDK installed, the app uses a *simulated camera* and says so on screen.
 
+The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. It does **not print yet**, and it has one look for every event. Printing, borders and the photo backlog come next.
+
 ## Run the app on the photo booth Mac
 
 You don't need Xcode for this. The Mac needs **macOS 14.2 or later**. Canon says cameras fail to connect on 14.0 and 14.1. To check, open the Apple menu and choose About This Mac.
@@ -23,6 +25,42 @@ If there's no artifact to download, it may have expired. Click **Actions > Build
 1. Connect the monitor or TV.
 2. Open **System Settings > Displays**, click the second screen, and set **Use as** to **Extended Display**.
 3. Open the app. It puts the guest view on the second screen by itself and remembers it.
+
+If the guest screen is a touchscreen, macOS also needs the screen maker's Mac touch driver. Without it, taps may do nothing or land on the wrong screen.
+
+## Run an event
+
+1. Click **New Session** and type the event's name. Guests see this name on their screen.
+2. Under the picture, choose how many photos each group gets and how long the countdown is.
+3. Leave **Guests can start it themselves** ticked if nobody is running the booth. Untick it if a helper will click **Start Photos** for each group.
+
+Guests start a group by tapping the guest screen. The space bar starts one too, which is what many USB buttons and presenter remotes send.
+
+What happens next, without any help:
+
+1. Guests get a few seconds to pose, then a countdown, then the camera fires.
+2. Each photo shows for 4 seconds. Guests can tap **Take it again** once per photo.
+3. After the last photo, guests see all of them. After 10 seconds, or a tap, the booth is ready for the next group.
+
+If something goes wrong:
+
+- **A photo fails:** the booth tries again with a new countdown. After 3 failed tries it pauses itself and shows you why. Fix the problem, then click **Resume Booth**.
+- **The camera disconnects:** guests see "One moment, please". When the camera is back within a minute, the group carries on with a full new countdown. After longer than that, it starts fresh.
+- **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos.
+
+### Where the photos go
+
+```
+Pictures/Photo Booth/2026-12-26 Spring Banquet/
+    Single photos/   Group 001 photo 1.JPG, Group 001 photo 2.JPG ...
+    Retakes/         the first try, when a guest took a photo again
+```
+
+- The app never deletes or replaces a photo.
+- Photos you take with **Capture** or the camera's own button are saved in the same place, with names that start with `Extra`.
+- Photos from the simulated camera go in `Pictures/Photo Booth Simulated` instead.
+- To go back to an earlier event, pick it from the **Session** menu. New groups carry on from its last number.
+- If you close the app during an event, it reopens the same session for the next 12 hours. After that it opens one called "Test photos", so click **New Session** before each event.
 
 ## Add Canon's SDK
 
@@ -56,14 +94,14 @@ First, set up the camera:
 | # | Do this | You should see |
 |---|---|---|
 | 1 | Turn the camera on and open the app | Connected, with your camera's name and battery level. No orange SIMULATED CAMERA label |
-| 2 | Wave at the camera | Smooth live view on both screens, with little delay |
-| 3 | Click **Capture** | The camera fires, the photo shows for 4 seconds, then live view returns |
-| 4 | Look under **Last photo** | Pixel size matching your camera's full resolution, and the time since the click |
-| 5 | Click **Open Photos Folder** | The photo, in `Pictures/PhotoBooth/Phase1/Originals` |
+| 2 | Click **Start Photos** and wave at the camera | Smooth live view on both screens, with little delay |
+| 3 | Let the group finish | The camera fires after each countdown, without anyone touching it |
+| 4 | Look under **Last photo** | Pixel size matching your camera's full resolution, and the time since the shutter was told to fire |
+| 5 | Click **Open Photos Folder** | The photos, named by group |
 | 6 | Press the camera's own shutter button | That photo appears and saves too |
-| 7 | Take 20 photos in a row | 20 files, none missing |
-| 8 | Unplug the cable, then plug it back in | Guests see "One moment, please", then live view returns by itself |
-| 9 | Turn the camera off and on | The same |
+| 7 | Run 7 groups of 3 in a row | 21 files, none missing |
+| 8 | Unplug the cable during a countdown, then plug it back in | Guests see "One moment, please", then the group carries on with a new countdown |
+| 9 | Turn the camera off and on during a group | The same |
 | 10 | Leave it running for 15 minutes | The camera stays awake and live view stays smooth |
 
 If something goes wrong, write down the message at the bottom of the window, including the Canon code.
@@ -77,21 +115,24 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | # | Do this | You should see |
 |---|---|---|
 | 1 | Open the app with one screen | Your controls, plus a small Guest Screen Preview window |
-| 2 | Look at the moving picture | A circle swinging smoothly, at about 30 frames per second |
-| 3 | Compare the two pictures | Words read normally on your screen and backwards on the guest screen. That is the mirror effect |
-| 4 | Click **Capture** several times quickly | One photo, shown for 4 seconds, then live view again |
-| 5 | Click **Open Photos Folder** | One JPG for each capture |
+| 2 | Look at the moving picture | A family waving smoothly, at about 30 frames per second |
+| 3 | Tap or click the guest screen, then compare the two pictures | A group starts. Words read normally on your screen and backwards on the guest screen. That is the mirror effect |
+| 4 | Let the group finish without touching anything | 3 countdowns, 3 photos, then "All done!", then the welcome screen |
+| 5 | Click **Open Photos Folder** | Group 001 photo 1, 2 and 3 |
 | 6 | Connect a second screen and pick it under **Guest screen** | The guest view fills that screen, with no menu bar |
 | 7 | Click **Swap Screens** | The two views trade places |
 | 8 | Unplug the second screen | Your controls stay usable, and nothing covers them |
 | 9 | Plug it back in | The guest view returns by itself |
 | 10 | Choose **Testing > Unplug Simulated Camera** | Guests see "One moment, please". You see the real reason |
 | 11 | Choose **Testing > Plug Simulated Camera Back In** | Live view returns on both screens |
-| 12 | Leave it running for 15 minutes | Still about 30 frames per second |
+| 12 | Start a group and tap **Take it again** on one photo | A new countdown. Both tries are kept, the first one in `Retakes` |
+| 13 | Click **New Session** and type a name | The name on the guest screen, and a new folder with today's date |
+| 14 | Click **Pause Booth** during a countdown, then **Resume Booth** | Guests see "One moment, please", then get a full new countdown |
+| 15 | Leave it running for 15 minutes | Still about 30 frames per second |
 
 Write down anything that looks wrong, or take a screenshot with Shift + Command + 3.
 
-Simulated photos are saved in `Pictures/PhotoBooth/Phase1/Simulated`, away from real photographs.
+Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real photographs.
 
 ## Change the code
 
@@ -101,7 +142,7 @@ You don't need this to run or test the app.
 2. Double-click `PhotoBooth.xcodeproj`.
 3. Press **Command + R** to run the app, or **Command + U** to run the tests.
 
-Each time code is pushed here, GitHub builds the app and runs the tests. A green check mark means both worked.
+Each time code is pushed here, GitHub builds the app, runs the tests, then opens the app and checks that one whole group saves by itself. A green check mark means all of that worked.
 
 ## How the code is organized
 
@@ -109,10 +150,10 @@ Each time code is pushed here, GitHub builds the app and runs the tests. A green
 |---|---|
 | `PhotoBooth/App` | Starts the app and connects the pieces |
 | `PhotoBooth/Camera` | The list of things any camera must do, the Canon camera and the simulated camera |
-| `PhotoBooth/Booth` | Runs captures and decides what both screens show |
+| `PhotoBooth/Booth` | Runs captures, and runs each group from start to finish (`GroupSequence.swift`) |
 | `PhotoBooth/Displays` | Decides which screen belongs to the guests |
 | `PhotoBooth/Screens` | The operator and guest windows |
-| `PhotoBooth/Storage` | Names and saves photos without replacing any |
+| `PhotoBooth/Storage` | Makes the session folders, and names and saves photos without replacing any |
 | `PhotoBoothTests` | Automatic checks of the rules above |
 
 The rest of the app only knows that it has "a camera", so the screens and photo saving work the same with the Canon and the simulated one.
