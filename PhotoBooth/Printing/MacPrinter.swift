@@ -10,7 +10,7 @@ final class MacPrinter: PhotoPrinter {
     var onChange: (() -> Void)?
     private(set) var report = PrinterReport()
 
-    private let saved = UserDefaults.standard
+    private let saved: UserDefaults
     private let nameKey = "printerName"
     private let settingsKey = "printerSettings"
     private let paperKey = "printerPaper"
@@ -19,7 +19,8 @@ final class MacPrinter: PhotoPrinter {
 
     var name: String? { saved.string(forKey: nameKey) }
 
-    init() {
+    init(saved: UserDefaults = .standard) {
+        self.saved = saved
         let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkPrinter() }
         }
@@ -37,7 +38,10 @@ final class MacPrinter: PhotoPrinter {
         panel.jobStyleHint = .photo
         panel.setDefaultButtonTitle("Use These Settings")
         guard panel.runModal(with: info) == NSApplication.ModalResponse.OK.rawValue else { return }
+        remember(info)
+    }
 
+    func remember(_ info: NSPrintInfo) {
         saved.set(info.printer.name, forKey: nameKey)
         saved.set(MacPrinter.data(settings: info), forKey: settingsKey)
         saved.set(MacPrinter.data(paper: info), forKey: paperKey)
@@ -47,7 +51,7 @@ final class MacPrinter: PhotoPrinter {
     }
 
     /// Rebuilds the choices from the print window. Nil if the printer is missing.
-    private func makeInfo() -> NSPrintInfo? {
+    func makeInfo() -> NSPrintInfo? {
         guard let name, let printer = NSPrinter(name: name) else { return nil }
         let info = NSPrintInfo()
         info.printer = printer

@@ -19,6 +19,17 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # A pretend network printer that comes with macOS. It accepts prints and keeps
+      # them as files, so printing is tested without paper.
+      - name: Set up a pretend printer
+        run: |
+          mkdir -p prints
+          ippeveprinter -d "$PWD/prints" -k -p 8631 -f application/pdf,image/urf,image/pwg-raster,image/jpeg TestPrinter > printer.log 2>&1 &
+          sleep 3
+          lpadmin -p TestPrinter -E -v ipp://localhost:8631/ipp/print -m everywhere
+          lpstat -p TestPrinter
+          defaults write com.churchlh.photobooth printerName TestPrinter
+
       - name: Run tests
         run: >
           xcodebuild test
@@ -41,17 +52,6 @@ jobs:
           lipo "$APP/Contents/MacOS/PhotoBooth" -verify_arch x86_64 arm64
           codesign --verify --deep --strict "$APP"
           ditto -c -k --keepParent "$APP" PhotoBooth-app.zip
-
-      # A pretend network printer that comes with macOS. It accepts prints and keeps
-      # them as files, so printing is tested without paper.
-      - name: Set up a pretend printer
-        run: |
-          mkdir -p prints
-          ippeveprinter -d "$PWD/prints" -k -p 8631 -f application/pdf,image/urf,image/pwg-raster,image/jpeg TestPrinter > printer.log 2>&1 &
-          sleep 3
-          lpadmin -p TestPrinter -E -v ipp://localhost:8631/ipp/print -m everywhere
-          lpstat -p TestPrinter
-          defaults write com.churchlh.photobooth printerName TestPrinter
 
       - name: Open the app and photograph the screen
         run: |
@@ -99,6 +99,14 @@ jobs:
           test "$(find "$SESSION" -name "Group 002 layout.JPG" | wc -l)" -eq 1
           test "$(ls prints | wc -l)" -ge 2
           cp "$SESSION"/Layouts/*.JPG screenshots/
+          # Each group should come out as exactly one page.
+          for print in prints/*.pdf; do
+            pages=$(osascript -l JavaScript -e "ObjC.import('Quartz'); \$.PDFDocument.alloc.initWithURL(\$.NSURL.fileURLWithPath('$PWD/$print')).pageCount")
+            echo "$print has $pages page"
+            test "$pages" -eq 1
+            sips -s format png "$print" --out "screenshots/print-$(basename "$print" .pdf).png" >/dev/null
+          done
+          sips -g pixelWidth -g pixelHeight screenshots/print-*.png
 
       - name: Show the pretend printer's log
         if: always()

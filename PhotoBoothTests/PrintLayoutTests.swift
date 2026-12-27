@@ -144,6 +144,28 @@ final class PrintLayoutTests: XCTestCase {
         XCTAssertEqual(printer.sheets.count, 1)
     }
 
+    /// GitHub's Mac has a pretend printer. On a Mac with no printers, this is skipped.
+    @MainActor
+    func testPrinterChoicesSurviveARestart() throws {
+        guard let name = NSPrinter.printerNames.first, let printer = NSPrinter(name: name) else {
+            throw XCTSkip("This Mac has no printer")
+        }
+        let settings = try XCTUnwrap(UserDefaults(suiteName: "PhotoBoothTests-\(UUID().uuidString)"))
+        let info = NSPrintInfo()
+        info.printer = printer
+        info.paperSize = NSSize(width: 288, height: 432)
+        info.dictionary()[NSPrintInfo.AttributeKey.copies] = 3
+        info.updateFromPMPrintSettings()
+        MacPrinter(saved: settings).remember(info)
+
+        let after = MacPrinter(saved: settings)
+        XCTAssertEqual(after.name, name)
+        let again = try XCTUnwrap(after.makeInfo())
+        XCTAssertEqual(again.printer.name, name)
+        XCTAssertEqual(again.paperSize.width, 288, accuracy: 2)
+        XCTAssertEqual(again.paperSize.height, 432, accuracy: 2)
+    }
+
     func testLongDay() async {
         let day = await PrintDesk.longDay("2026-12-26")
         XCTAssertEqual(day, "December 26, 2026")

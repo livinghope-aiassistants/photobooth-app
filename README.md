@@ -4,7 +4,7 @@ A Mac photo booth app for a tethered Canon camera, with one screen for the opera
 
 **Where things stand.** The code for connecting a Canon, live view, taking photos and reconnecting is written. It has been tested against a fake camera that follows Canon's manual, but **not yet with a real camera**. Without Canon's SDK installed, the app uses a *simulated camera* and says so on screen.
 
-The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. It does **not print yet**, and it has one look for every event. Printing, borders and the photo backlog come next.
+The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. Then it prints them, with your own border design if you choose one. Printing has been tested with a pretend printer, but **not yet with a real one**. The photo backlog comes next.
 
 ## Run the app on the photo booth Mac
 
@@ -28,11 +28,44 @@ If there's no artifact to download, it may have expired. Click **Actions > Build
 
 If the guest screen is a touchscreen, macOS also needs the screen maker's Mac touch driver. Without it, taps may do nothing or land on the wrong screen.
 
+## Set up the printer
+
+1. Add the printer in **System Settings > Printers & Scanners**, with the software from its maker if it needs any.
+2. In the app, click **Printer Setup**. The normal Mac print window opens. Choose the printer, 4 x 6 paper and **borderless** if it's offered, then click **Use These Settings**. The app remembers all of it, so no window appears during an event.
+3. Choose **Testing > Print Test Page**. It prints your real layout with test pictures.
+
+Check the test page's edges. Borderless printers enlarge the picture a little and lose a thin strip around the outside, so keep important parts of a border away from the edge.
+
+On bigger paper, such as Letter, the 4 x 6 page prints at its true size in the middle, ready to cut out.
+
+## Use your own border
+
+A border is a PNG with see-through areas where the photos go. PNG files can store how solid each dot is, which is called *alpha* or transparency.
+
+1. Start from a file in the `Border templates` folder, or make a page in one of these sizes:
+
+| Print | Size in pixels |
+|---|---|
+| Sideways 4 x 6 | 1800 x 1200 |
+| Upright 4 x 6 | 1200 x 1800 |
+| Photo strip, printed two to a sheet | 600 x 1800 |
+
+2. Design around the windows. They can be any shape, and decorations can poke into them. You can have 1 to 8.
+3. Export it as a PNG with a **transparent background**.
+4. In the app, open your session and click **Choose Border**.
+
+The app finds the see-through areas by itself. They decide how many photos each group takes, in reading order: top to bottom, then left to right. Each session keeps its own copy as `Border.png`.
+
+While guests pose, everything the border will hide is solid gray, with a white line where it starts. If you can see yourself inside the line, you're in the print.
+
+Without a border, the app uses a plain layout with the event's name and date: one large photo, a strip of 3, or a page of 4.
+
 ## Run an event
 
 1. Click **New Session** and type the event's name. Guests see this name on their screen.
 2. Under the picture, choose how many photos each group gets and how long the countdown is.
-3. Leave **Guests can start it themselves** ticked if nobody is running the booth. Untick it if a helper will click **Start Photos** for each group.
+3. Choose how many copies print for each group, or **Don't print**.
+4. Leave **Guests can start it themselves** ticked if nobody is running the booth. Untick it if a helper will click **Start Photos** for each group.
 
 Guests start a group by tapping the guest screen. The space bar starts one too, which is what many USB buttons and presenter remotes send.
 
@@ -40,19 +73,23 @@ What happens next, without any help:
 
 1. Guests get a few seconds to pose, then a countdown, then the camera fires.
 2. Each photo shows for 4 seconds. Guests can tap **Take it again** once per photo.
-3. After the last photo, guests see all of them. After 10 seconds, or a tap, the booth is ready for the next group.
+3. After the last photo, the page is made, saved and printed. Guests see it and can tap **Print another copy** up to 3 times.
+4. After 12 seconds, or a tap, the booth is ready for the next group.
 
 If something goes wrong:
 
 - **A photo fails:** the booth tries again with a new countdown. After 3 failed tries it pauses itself and shows you why. Fix the problem, then click **Resume Booth**.
 - **The camera disconnects:** guests see "One moment, please". When the camera is back within a minute, the group carries on with a full new countdown. After longer than that, it starts fresh.
-- **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos.
+- **The printer runs out of paper:** guests see "Ask a team member for your print", and you see what's wrong. The Mac keeps the prints in line and sends them once it's fixed.
+- **You need to step in:** **Pause Booth** stops everything. **Start Over** ends the group and keeps its photos. **Print Last Again** prints the last page once more.
 
 ### Where the photos go
 
 ```
 Pictures/Photo Booth/2026-12-26 Spring Banquet/
     Single photos/   Group 001 photo 1.JPG, Group 001 photo 2.JPG ...
+    Layouts/         Group 001 layout.JPG, the finished page
+    Border.png       this session's border, if it has one
     Retakes/         the first try, when a guest took a photo again
 ```
 
@@ -117,7 +154,7 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | 1 | Open the app with one screen | Your controls, plus a small Guest Screen Preview window |
 | 2 | Look at the moving picture | A family waving smoothly, at about 30 frames per second |
 | 3 | Tap or click the guest screen, then compare the two pictures | A group starts. Words read normally on your screen and backwards on the guest screen. That is the mirror effect |
-| 4 | Let the group finish without touching anything | 3 countdowns, 3 photos, then "All done!", then the welcome screen |
+| 4 | Let the group finish without touching anything | 3 countdowns, 3 photos, then the finished strip, then the welcome screen |
 | 5 | Click **Open Photos Folder** | Group 001 photo 1, 2 and 3 |
 | 6 | Connect a second screen and pick it under **Guest screen** | The guest view fills that screen, with no menu bar |
 | 7 | Click **Swap Screens** | The two views trade places |
@@ -128,11 +165,26 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | 12 | Start a group and tap **Take it again** on one photo | A new countdown. Both tries are kept, the first one in `Retakes` |
 | 13 | Click **New Session** and type a name | The name on the guest screen, and a new folder with today's date |
 | 14 | Click **Pause Booth** during a countdown, then **Resume Booth** | Guests see "One moment, please", then get a full new countdown |
-| 15 | Leave it running for 15 minutes | Still about 30 frames per second |
+| 15 | Choose `Border templates/Upright 4x6 - 2 photos.png` as the border and start a group | Gray at the sides with a white line, 2 photos, then a page with the gray border |
+| 16 | Leave it running for 15 minutes | Still about 30 frames per second |
 
 Write down anything that looks wrong, or take a screenshot with Shift + Command + 3.
 
 Simulated photos are saved in `Pictures/Photo Booth Simulated`, away from real photographs.
+
+## Test the printer
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Click **Printer Setup** and choose your printer | Its name in the **Prints** row |
+| 2 | Choose **Testing > Print Test Page** | One page, with nothing important cut off |
+| 3 | Run a group | One print, with nobody touching anything |
+| 4 | Stand half behind the white line in a photo | The same half of you missing from the print |
+| 5 | Tap **Print another copy** 3 times | 3 more prints, then the button goes away |
+| 6 | Take the paper out and run a group | "Ask a team member for your print", and a message on your screen |
+| 7 | Put the paper back | The waiting print comes out |
+
+Not every printer tells the Mac when it's out of paper. If step 6 shows no message, write down the printer's model.
 
 ## Change the code
 
@@ -142,7 +194,7 @@ You don't need this to run or test the app.
 2. Double-click `PhotoBooth.xcodeproj`.
 3. Press **Command + R** to run the app, or **Command + U** to run the tests.
 
-Each time code is pushed here, GitHub builds the app, runs the tests, then opens the app and checks that one whole group saves by itself. A green check mark means all of that worked.
+Each time code is pushed here, GitHub builds the app, runs the tests, then opens the app and checks that whole groups save and print by themselves. A green check mark means all of that worked.
 
 ## How the code is organized
 
@@ -153,6 +205,7 @@ Each time code is pushed here, GitHub builds the app, runs the tests, then opens
 | `PhotoBooth/Booth` | Runs captures, and runs each group from start to finish (`GroupSequence.swift`) |
 | `PhotoBooth/Displays` | Decides which screen belongs to the guests |
 | `PhotoBooth/Screens` | The operator and guest windows |
+| `PhotoBooth/Printing` | Reads borders, makes the finished page and sends it to the printer |
 | `PhotoBooth/Storage` | Makes the session folders, and names and saves photos without replacing any |
 | `PhotoBoothTests` | Automatic checks of the rules above |
 
