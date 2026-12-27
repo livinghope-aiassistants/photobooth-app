@@ -7,7 +7,7 @@ final class CanonTests: XCTestCase {
     func testMissingSDKIsExplained() {
         let nowhere = URL(fileURLWithPath: "/no/such/place/EDSDK")
         XCTAssertThrowsError(try CanonLibrary.load(from: [nowhere])) { error in
-            XCTAssertTrue(error.localizedDescription.contains("Canon SDK folder"))
+            XCTAssertTrue(error.localizedDescription.contains("folder there named Canon SDK"))
         }
     }
 
