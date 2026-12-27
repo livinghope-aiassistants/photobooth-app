@@ -141,7 +141,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             picture.image = page
         }
         switch sequence.scene {
-        case .live(_, _, let guide), .photo(_, _, _, let guide): picture.guide = guide
+        case .live(_, _, let guide, _), .photo(_, _, _, let guide, _): picture.guide = guide
         default: picture.guide = nil
         }
 
