@@ -39,7 +39,7 @@ final class CanonLibrary: @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .notFound:
-                return "Canon's EDSDK.framework is not in the Canon SDK folder in your home folder."
+                return "Canon's SDK isn't in your home folder yet. Put EDSDK.framework in a folder there named Canon SDK."
             case .blocked(let detail):
                 return "Canon's SDK was found but macOS would not open it. \(detail)"
             case .missingFunction(let name):
@@ -51,7 +51,12 @@ final class CanonLibrary: @unchecked Sendable {
     /// Places to look, in order.
     static var searchPaths: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return [home.appendingPathComponent("Canon SDK/EDSDK.framework/EDSDK")]
+        // Canon's download has the piece we need inside EDSDK > Framework. So this
+        // works whether you moved just that piece or the whole folder.
+        return ["Canon SDK/EDSDK.framework", "Canon SDK/Framework/EDSDK.framework",
+                "Canon SDK/EDSDK/Framework/EDSDK.framework", "EDSDK/Framework/EDSDK.framework",
+                "EDSDK/EDSDK.framework", "EDSDK.framework"]
+            .map { home.appendingPathComponent($0).appendingPathComponent("EDSDK") }
     }
 
     static func load(from paths: [URL] = searchPaths) throws -> CanonLibrary {

@@ -455,6 +455,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         groupCopiesStepper.action = #selector(groupCopiesChanged(_:))
         groupCopiesStepper.setAccessibilityLabel("Prints for this group")
         groupCopiesLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        countdownMenu.addItems(withTitles: BoothSettings.countdownChoices.map { "\($0) second countdown" })
         for menu in [photosMenu, countdownMenu, copiesMenu] {
             menu.target = self
             menu.action = #selector(settingsChanged(_:))

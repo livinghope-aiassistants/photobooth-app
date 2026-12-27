@@ -17,6 +17,7 @@ final class ScreenTests: XCTestCase {
         let long = try XCTUnwrap(BoothSession(folder: folder.appendingPathComponent(
             "2026-12-26 The Living Hope Daddy Daughter Date Night And Dessert Party")))
         controller.showSessions([long], current: long)
+        controller.showBorders([], current: nil)
         // Show the update button too, so its place is checked along with the rest.
         controller.showUpdate(try XCTUnwrap(Release(json: Data("""
             {"tag_name":"build-9","assets":[{"name":"PhotoBooth-app.zip","digest":"sha256:\(String(repeating: "a", count: 64))",
@@ -43,6 +44,12 @@ final class ScreenTests: XCTestCase {
                 XCTAssertTrue(content.bounds.contains(frame), "\(title) is cut off: \(frame)")
                 XCTAssertGreaterThanOrEqual(frame.width, button.intrinsicContentSize.width, "\(title) is squeezed")
                 XCTAssertGreaterThan(frame.height, 15)
+            }
+
+            // A menu with no choices would look like an empty box.
+            for menu in views.compactMap({ $0 as? NSPopUpButton }) {
+                XCTAssertGreaterThan(menu.numberOfItems, 0, "An empty menu: \(menu)")
+                XCTAssertFalse(menu.title.isEmpty, "A menu with no words: \(menu)")
             }
 
             // Nothing may sit on top of anything else.

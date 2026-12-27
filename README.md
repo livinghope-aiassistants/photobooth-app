@@ -171,13 +171,13 @@ Pictures/Photo Booth/2026-12-26 Spring Banquet/
 
 ## Add Canon's SDK
 
-The app looks for Canon's SDK in one exact place:
+The best place for Canon's SDK is:
 
 ```
 ~/Canon SDK/EDSDK.framework
 ```
 
-`~` means your home folder, the one that contains Desktop and Documents. Do this on every Mac that will use the camera.
+`~` means your home folder, the one that contains Desktop and Documents. Do this on every Mac that will use the camera. If you put Canon's whole `EDSDK` folder in your home folder instead, the app finds that too.
 
 1. Double-click Canon's download, `EDSDK_v13.21.10_Macintosh.zip`.
 2. Inside, double-click `Macintosh.dmg.zip`, then `Macintosh.dmg`. A *dmg* is a disk image: it opens like a USB stick.
