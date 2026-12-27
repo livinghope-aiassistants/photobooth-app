@@ -195,7 +195,19 @@ jobs:
           sleep 20
           running() { pgrep -f '^/Applications/.*/Contents/MacOS/(OnThree|PhotoBooth)$' | head -1; }
           OLD=$(running)
-          osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "com.churchlh.photobooth") to click (first button of (first window whose name contains ": ") whose name is "Update Available")' &
+          APP='tell application "System Events" to tell (first process whose bundle identifier is "com.churchlh.photobooth") to'
+          BUTTON='(first button of (first window whose name contains ": ") whose name is "Update Available")'
+          # GitHub answers only so many questions an hour from each shared address,
+          # so the first check can fail through no fault of the app.
+          for try in $(seq 1 16); do
+            if osascript -e "$APP exists $BUTTON" 2>/dev/null | grep -q true; then break; fi
+            curl -s https://api.github.com/rate_limit | grep -m1 -A3 '"core"' | tr -d '\n'; echo
+            osascript -e "$APP click menu item \"Check for Updates...\" of menu 1 of menu bar item 2 of menu bar 1" >/dev/null || true
+            sleep 25
+            osascript -e "$APP get value of every static text of window 1" 2>/dev/null || true
+            osascript -e "$APP get value of every static text of tab group 1 of window \"Settings\"" 2>/dev/null || true
+          done
+          osascript -e "$APP click $BUTTON" &
           sleep 5
           screencapture -x update-question.png || true
           osascript -e 'tell application "System Events" to key code 36'
