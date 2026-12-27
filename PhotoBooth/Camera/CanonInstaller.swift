@@ -46,7 +46,7 @@ enum CanonInstaller {
             for disk in mounted { _ = run("/usr/bin/hdiutil", ["detach", disk.path, "-force"]) }
             try? manager.removeItem(at: work)
         }
-        guard let framework = try find(in: choice, work: work, layersLeft: 4, mounted: &mounted) else { throw Problem.notFound }
+        guard let framework = try find(in: choice, work: work, layersLeft: 8, mounted: &mounted) else { throw Problem.notFound }
 
         // Copy to a new name first, so a failed copy never spoils one that works.
         try manager.createDirectory(at: destination, withIntermediateDirectories: true)
