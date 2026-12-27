@@ -10,7 +10,11 @@ final class ScreenTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let booth = BoothController(camera: SimulatedCameraProvider(),
                                     store: PhotoStore(folder: folder, prefix: "TEST"))
-        let controller = OperatorWindowController(booth: booth, displays: DisplayManager())
+        let sequence = GroupSequence(booth: booth, settings: BoothSettings())
+        let controller = OperatorWindowController(booth: booth, sequence: sequence, displays: DisplayManager())
+        let long = try XCTUnwrap(BoothSession(folder: folder.appendingPathComponent(
+            "2026-12-26 The Living Hope Daddy Daughter Date Night And Dessert Party")))
+        controller.showSessions([long], current: long)
         let window = try XCTUnwrap(controller.window)
         let content = try XCTUnwrap(window.contentView)
 
@@ -22,7 +26,9 @@ final class ScreenTests: XCTestCase {
 
             let views = allSubviews(of: content)
             let buttons = views.compactMap { $0 as? NSButton }
-            for title in ["Capture", "Connect Camera", "Swap Screens", "Hide Guest Screen", "Open Photos Folder"] {
+            for title in ["Capture", "Start Photos", "Pause Booth", "New Session", "Connect Camera",
+                          "Swap Screens", "Hide Guest Screen", "Open Photos Folder",
+                          "Guests can start it themselves"] {
                 let button = try XCTUnwrap(buttons.first { $0.title == title }, "\(title) is missing")
                 let frame = button.convert(button.bounds, to: content)
                 print("LAYOUT \(title) \(frame)")
@@ -31,14 +37,83 @@ final class ScreenTests: XCTestCase {
                 XCTAssertGreaterThan(frame.height, 15)
             }
 
+            // Nothing may sit on top of anything else.
+            let controls = views.filter { ($0 is NSControl) && !$0.isHidden && $0.bounds.width > 0 }
+                .filter { !(($0 as? NSTextField)?.stringValue.isEmpty ?? false) }
+                .map { ($0, $0.convert($0.bounds, to: content)) }
+            for (index, first) in controls.enumerated() {
+                XCTAssertTrue(content.bounds.contains(first.1), "\(first.0) is cut off: \(first.1)")
+                for second in controls[(index + 1)...] where !first.0.isDescendant(of: second.0)
+                    && !second.0.isDescendant(of: first.0) {
+                    let overlap = first.1.insetBy(dx: 2, dy: 2).intersection(second.1.insetBy(dx: 2, dy: 2))
+                    XCTAssertTrue(overlap.isEmpty, "\(first.0) covers \(second.0): \(overlap)")
+                }
+            }
+
             let pictures = views.compactMap { $0 as? PictureView }
                 .sorted { $0.bounds.width > $1.bounds.width }
             XCTAssertEqual(pictures.count, 2)
             let live = pictures[0].convert(pictures[0].bounds, to: content)
             print("LAYOUT live view \(live)")
             XCTAssertGreaterThan(live.width, content.bounds.width / 2)
-            XCTAssertGreaterThan(live.height, content.bounds.height / 2)
+            XCTAssertGreaterThan(live.height, content.bounds.height * 0.45)
         }
+    }
+
+    /// Checks each guest screen at a small touchscreen, a TV and an upright screen.
+    @MainActor
+    func testGuestScreensFitAndTheButtonsWork() throws {
+        let image = try XCTUnwrap(TestPicture.makeFrame(seconds: 1))
+        let view = GuestView()
+        var taps = 0
+        var retakes = 0
+        view.onTap = { taps += 1 }
+        view.onRetake = { retakes += 1 }
+        let long = "The Living Hope Daddy Daughter Date Night And Dessert Party"
+        let scenes: [GuestScene] = [
+            .waiting,
+            .welcome(title: "Spring Banquet", detail: "We'll take 3 photos for you", showsStart: true),
+            .welcome(title: long, detail: "We'll take 3 photos for you", showsStart: true),
+            .live(caption: "Last one, big finish! Photo 4 of 4", number: nil),
+            .live(caption: nil, number: 10),
+            .photo(image, caption: "Looking great!", showsRetake: true),
+            .finished(photos: [image]),
+            .finished(photos: [image, image, image, image])
+        ]
+        for size in [NSSize(width: 1280, height: 720), NSSize(width: 1920, height: 1080), NSSize(width: 720, height: 1280)] {
+            view.setFrameSize(size)
+            for scene in scenes {
+                view.show(scene)
+                view.layoutSubtreeIfNeeded()
+                let shown = view.subviews.filter { !$0.isHidden }
+                let words = shown.filter { !($0 is PictureView) }
+                for item in shown {
+                    XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(item.frame),
+                                  "\(item) is cut off at \(size): \(item.frame)")
+                }
+                for (index, first) in words.enumerated() {
+                    for second in words[(index + 1)...] {
+                        XCTAssertFalse(first.frame.insetBy(dx: 1, dy: 1).intersects(second.frame.insetBy(dx: 1, dy: 1)),
+                                       "\(first) covers \(second) at \(size)")
+                    }
+                }
+            }
+        }
+
+        view.setFrameSize(NSSize(width: 1280, height: 720))
+        view.show(.welcome(title: "Test", detail: "Test", showsStart: true))
+        view.layoutSubtreeIfNeeded()
+        view.touched(at: NSPoint(x: 640, y: 360))
+        XCTAssertEqual(taps, 1)
+
+        view.show(.photo(image, caption: "Looking great!", showsRetake: true))
+        view.layoutSubtreeIfNeeded()
+        view.touched(at: NSPoint(x: 640, y: 100))
+        XCTAssertEqual(retakes, 0, "Only the button takes the photo again")
+        let button = try XCTUnwrap(view.subviews.compactMap { $0 as? PillView }.first { $0.text == "Take it again" })
+        view.touched(at: NSPoint(x: button.frame.midX, y: button.frame.midY))
+        XCTAssertEqual(retakes, 1)
+        XCTAssertEqual(taps, 1)
     }
 
     func testSimulatedPhotoIsFullSizeAndPreviewIsSmall() throws {

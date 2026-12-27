@@ -25,10 +25,24 @@ final class BoothController {
         let summary: String
     }
 
+    enum ShotResult {
+        /// The preview is nil if the photo saved but can't be shown.
+        case saved(preview: CGImage?)
+        case failed
+    }
+
     /// Called for every live-view frame.
     var onFrame: ((CGImage) -> Void)?
     /// Called when anything else changes.
     var onChange: (() -> Void)?
+    /// Called when a photo asked for with `capture(as:)` is saved or has failed.
+    var onShot: ((Shot, ShotResult) -> Void)?
+    /// Called when the camera connects or drops out.
+    var onStatusChange: (() -> Void)?
+
+    /// True while a group is having its photos taken. Photos that nobody asked for,
+    /// such as one from the camera's own button, are then saved without interrupting.
+    var groupIsRunning = false
 
     private(set) var status = CameraStatus.disconnected
     private(set) var screen = BoothScreen.unavailable
@@ -38,6 +52,7 @@ final class BoothController {
 
     var isSimulated: Bool { camera.isSimulated }
     var canCapture: Bool { status.isConnected && gate.state == .ready }
+    var isCapturing: Bool { gate.state == .capturing }
     var photosFolder: URL { store.folder }
     var framesPerSecond: Double { frameRate.rate(at: now) }
 
@@ -52,6 +67,8 @@ final class BoothController {
     private var gate = CaptureGate()
     private var frameRate = FrameRateCounter()
     private var captureStarted: TimeInterval?
+    /// The group photo we are waiting for, if this capture belongs to a group.
+    private var expectedShot: Shot?
     /// Goes up whenever the booth moves on, so an old timer can tell it is out of date.
     private var step = 0
 
@@ -78,11 +95,24 @@ final class BoothController {
         camera.disconnect()
         camera.onEvent = nil
         camera = newCamera
-        store = newStore
+        use(newStore)
         note = newNote
         batteryPercent = nil
         newCamera.onEvent = { [weak self] event in self?.handle(event) }
         newCamera.connect()
+    }
+
+    /// Changes the folder that photos save into, for a different session.
+    func use(_ newStore: PhotoStore) {
+        store = newStore
+        lastPhoto = nil
+        onChange?()
+    }
+
+    func nextGroupNumber() -> Int {
+        // Let any photo that is still being written finish first, so it is counted.
+        saveQueue.sync {}
+        return store.nextGroupNumber()
     }
 
     func shutDown() {
@@ -91,9 +121,15 @@ final class BoothController {
         saveQueue.sync {}
     }
 
-    func capture() {
-        guard status.isConnected, gate.beginCapture() else { return }
+    /// Fires the camera once. Returns false if it can't take a photo right now.
+    ///
+    /// With a `shot`, the photo is named after its group, and it stays on screen
+    /// until `finishReview` is called, because the group decides what comes next.
+    @discardableResult
+    func capture(as shot: Shot? = nil) -> Bool {
+        guard status.isConnected, gate.beginCapture() else { return false }
         step += 1
+        expectedShot = shot
         captureStarted = now
         message = Message(text: "Taking the photo.", isError: false)
         after(captureTimeoutSeconds) { booth in
@@ -101,6 +137,12 @@ final class BoothController {
         }
         onChange?()
         camera.capturePhoto()
+        return true
+    }
+
+    /// Takes a group's photo off the screen and goes back to live view.
+    func finishReview() {
+        if gate.state == .reviewing { returnToLive() }
     }
 
     // MARK: - Camera events
@@ -127,6 +169,7 @@ final class BoothController {
         step += 1
         gate.reset()
         captureStarted = nil
+        expectedShot = nil
         frameRate.reset()
 
         switch newStatus {
@@ -143,6 +186,7 @@ final class BoothController {
             screen = .unavailable
             message = Message(text: reason, isError: true)
         }
+        onStatusChange?()
         onChange?()
     }
 
@@ -150,15 +194,18 @@ final class BoothController {
     /// Canon, that will include photos taken with the camera's own shutter button.
     private func save(_ photo: CapturedPhoto) {
         let started = captureStarted
+        let shot = expectedShot
+        expectedShot = nil
+        captureStarted = nil
         let store = self.store
         saveQueue.async { [weak self] in
-            let result = Result { try store.save(photo.data, fileExtension: photo.fileExtension) }
+            let result = Result { try store.save(photo.data, fileExtension: photo.fileExtension, as: shot) }
             let preview = PhotoPreview.make(from: photo.data, maxPixels: 2048)
             let size = PhotoPreview.pixelSize(of: photo.data)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     self?.finishedSaving(result, preview: preview, size: size,
-                                         byteCount: photo.data.count, started: started)
+                                         byteCount: photo.data.count, started: started, shot: shot)
                 }
             }
         }
@@ -166,10 +213,16 @@ final class BoothController {
 
     private func finishedSaving(_ result: Result<URL, Error>, preview: CGImage?,
                                 size: (width: Int, height: Int)?, byteCount: Int,
-                                started: TimeInterval?) {
+                                started: TimeInterval?, shot: Shot?) {
+        let isUnexpected = shot == nil && started == nil && (groupIsRunning || gate.state != .ready)
+
         switch result {
+        case .failure(let error) where isUnexpected:
+            message = Message(text: "An extra photo could not be saved: \(error.localizedDescription)", isError: true)
+            onChange?()
+
         case .failure(let error):
-            finishCapture(error: "The photo could not be saved: \(error.localizedDescription)")
+            finishCapture(error: "The photo could not be saved: \(error.localizedDescription)", shot: shot)
 
         case .success(let url):
             var facts: [String] = []
@@ -183,7 +236,12 @@ final class BoothController {
                 message = Message(text: "Saved \(url.lastPathComponent). The camera is set to RAW. "
                     + "Set it to JPEG for faster photos.", isError: false)
             }
-            captureStarted = nil
+
+            // This photo is safe, and whatever the booth is doing carries on.
+            if isUnexpected {
+                onChange?()
+                return
+            }
 
             // If the camera dropped out meanwhile, the photo is safe but both
             // screens should keep showing that the booth is unavailable.
@@ -191,16 +249,20 @@ final class BoothController {
                 step += 1
                 gate.beginReview()
                 if let preview { screen = .photo(preview) }
-                after(reviewSeconds) { booth in booth.returnToLive() }
+                if shot == nil { after(reviewSeconds) { booth in booth.returnToLive() } }
             }
+            if let shot { onShot?(shot, .saved(preview: preview)) }
             onChange?()
         }
     }
 
-    private func finishCapture(error text: String) {
+    private func finishCapture(error text: String, shot: Shot? = nil) {
+        let failed = shot ?? expectedShot
         message = Message(text: text, isError: true)
         captureStarted = nil
+        expectedShot = nil
         returnToLive()
+        if let failed { onShot?(failed, .failed) }
     }
 
     private func returnToLive() {

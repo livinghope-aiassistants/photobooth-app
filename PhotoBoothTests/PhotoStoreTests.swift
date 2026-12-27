@@ -37,8 +37,31 @@ final class PhotoStoreTests: XCTestCase {
         XCTAssertEqual(files.count, 1)
     }
 
-    func testSimulatedPhotosHaveTheirOwnFolder() {
-        XCTAssertNotEqual(PhotoStore.defaultFolder(simulated: true),
-                          PhotoStore.defaultFolder(simulated: false))
+    func testRetakeKeepsBothPhotos() throws {
+        let store = PhotoStore(folder: folder.appendingPathComponent("Single photos"))
+        _ = try store.save(Data("one".utf8), fileExtension: "JPG", as: Shot(group: 7, photo: 2))
+        let kept = try store.save(Data("two".utf8), fileExtension: "JPG",
+                                  as: Shot(group: 7, photo: 2, isRetake: true))
+
+        XCTAssertEqual(kept.lastPathComponent, "Group 007 photo 2.JPG")
+        XCTAssertEqual(try Data(contentsOf: kept), Data("two".utf8))
+        let first = store.retakesFolder.appendingPathComponent("Group 007 photo 2.JPG")
+        XCTAssertEqual(try Data(contentsOf: first), Data("one".utf8))
+    }
+
+    func testGroupPhotoIsNeverReplacedByAccident() throws {
+        let store = PhotoStore(folder: folder)
+        let first = try store.save(Data("one".utf8), fileExtension: "JPG", as: Shot(group: 1, photo: 1))
+        let second = try store.save(Data("two".utf8), fileExtension: "JPG", as: Shot(group: 1, photo: 1))
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(try Data(contentsOf: first), Data("one".utf8))
+    }
+
+    func testGroupNumbersCarryOnFromTheFolder() throws {
+        let store = PhotoStore(folder: folder)
+        XCTAssertEqual(store.nextGroupNumber(), 1)
+        _ = try store.save(Data("one".utf8), fileExtension: "JPG", as: Shot(group: 41, photo: 1))
+        _ = try store.save(Data("two".utf8), fileExtension: "JPG")
+        XCTAssertEqual(store.nextGroupNumber(), 42)
     }
 }

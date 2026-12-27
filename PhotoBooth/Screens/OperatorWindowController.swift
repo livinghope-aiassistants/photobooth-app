@@ -4,7 +4,12 @@ import AppKit
 @MainActor
 final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
+    /// Asks the app to open another session, or make a new one.
+    var onChooseSession: ((BoothSession) -> Void)?
+    var onNewSession: (() -> Void)?
+
     private let booth: BoothController
+    private let sequence: GroupSequence
     private let displays: DisplayManager
 
     private let picture = PictureView()
@@ -21,21 +26,32 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let swapButton = NSButton()
     private let guestButton = NSButton()
     private let folderButton = NSButton()
+    private let sessionMenu = NSPopUpButton()
+    private let newSessionButton = NSButton()
+    private let startButton = NSButton()
+    private let pauseButton = NSButton()
+    private let photosMenu = NSPopUpButton()
+    private let countdownMenu = NSPopUpButton()
+    private let guestsStartBox = NSButton(checkboxWithTitle: "Guests can start it themselves", target: nil, action: nil)
+    private let numberLabel = NSTextField(labelWithString: "")
+
+    private var sessions: [BoothSession] = []
 
     /// What each line of the guest screen menu stands for.
     private var guestChoices: [GuestChoice] = []
     private var isLive = false
     private var frameRateTimer: Timer?
 
-    init(booth: BoothController, displays: DisplayManager) {
+    init(booth: BoothController, sequence: GroupSequence, displays: DisplayManager) {
         self.booth = booth
+        self.sequence = sequence
         self.displays = displays
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 720),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Photo Booth"
-        window.contentMinSize = NSSize(width: 900, height: 600)
+        window.contentMinSize = NSSize(width: 960, height: 640)
         // A full-screen window can't be moved, which would break Swap Screens.
         window.collectionBehavior = [.fullScreenNone]
         super.init(window: window)
@@ -71,6 +87,17 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         if isLive { picture.image = image }
     }
 
+    /// Fills the session menu.
+    func showSessions(_ all: [BoothSession], current: BoothSession) {
+        sessions = all
+        sessionMenu.removeAllItems()
+        for session in all {
+            sessionMenu.menu?.addItem(NSMenuItem(title: session.folderName, action: nil, keyEquivalent: ""))
+        }
+        if let index = all.firstIndex(of: current) { sessionMenu.selectItem(at: index) }
+        window?.title = "Photo Booth: \(current.name)"
+    }
+
     /// Makes everything on screen match the current state.
     func refresh() {
         switch booth.screen {
@@ -95,10 +122,32 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
 
         simulatedLabel.isHidden = !booth.isSimulated
-        messageLabel.stringValue = booth.message.text
+        // An error matters most. Otherwise, say what the group is doing.
+        if booth.message.isError {
+            let help = sequence.needsHelp ? sequence.operatorText : nil
+            messageLabel.stringValue = [booth.message.text, help].compactMap { $0 }.joined(separator: " ")
+        } else {
+            messageLabel.stringValue = sequence.operatorText ?? booth.message.text
+        }
         messageLabel.textColor = booth.message.isError ? .systemRed : .labelColor
+        if case .counting(_, let left) = sequence.stage, case .live = sequence.scene {
+            numberLabel.stringValue = "\(left)"
+        } else {
+            numberLabel.stringValue = ""
+        }
 
-        captureButton.isEnabled = booth.canCapture
+        // The same button starts a group and ends one early.
+        startButton.title = sequence.isRunning ? "Start Over" : "Start Photos"
+        startButton.isEnabled = sequence.isRunning || sequence.canStart
+        pauseButton.title = sequence.isPaused ? "Resume Booth" : "Pause Booth"
+        captureButton.isEnabled = booth.canCapture && !sequence.isRunning
+        let canChangeSession = !sequence.isRunning && !booth.isCapturing
+        sessionMenu.isEnabled = canChangeSession
+        newSessionButton.isEnabled = canChangeSession
+        let settings = sequence.settings
+        photosMenu.selectItem(at: BoothSettings.photoChoices.firstIndex(of: settings.photos) ?? 0)
+        countdownMenu.selectItem(at: BoothSettings.countdownChoices.firstIndex(of: settings.countdown) ?? 0)
+        guestsStartBox.state = settings.guestsCanStart ? .on : .off
         connectButton.isEnabled = !booth.status.isConnected && booth.status != .connecting
         swapButton.isEnabled = displays.canSwap
         guestButton.title = displays.isGuestTurnedOn ? "Hide Guest Screen" : "Show Guest Screen"
@@ -107,6 +156,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             lastPhotoView.image = photo.preview
             photoLabel.stringValue = "\(photo.url.lastPathComponent)\n\(photo.summary)"
         } else {
+            lastPhotoView.image = nil
             photoLabel.stringValue = "No photos yet."
         }
 
@@ -169,6 +219,32 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         booth.capture()
     }
 
+    @objc private func startClicked(_ sender: Any?) {
+        if sequence.isRunning { sequence.startOver() } else { sequence.start() }
+    }
+
+    @objc private func pauseClicked(_ sender: Any?) {
+        if sequence.isPaused { sequence.resume() } else { sequence.pause() }
+    }
+
+    @objc private func settingsChanged(_ sender: Any?) {
+        sequence.settings = BoothSettings(
+            photos: BoothSettings.photoChoices[max(photosMenu.indexOfSelectedItem, 0)],
+            countdown: BoothSettings.countdownChoices[max(countdownMenu.indexOfSelectedItem, 0)],
+            guestsCanStart: guestsStartBox.state == .on)
+        sequence.settings.save(to: .standard)
+    }
+
+    @objc private func sessionMenuChanged(_ sender: Any?) {
+        let index = sessionMenu.indexOfSelectedItem
+        guard sessions.indices.contains(index) else { return }
+        onChooseSession?(sessions[index])
+    }
+
+    @objc private func newSessionClicked(_ sender: Any?) {
+        onNewSession?()
+    }
+
     @objc private func connectClicked(_ sender: Any?) {
         booth.connect()
     }
@@ -202,9 +278,29 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         set(up: swapButton, title: "Swap Screens", action: #selector(swapClicked(_:)))
         set(up: guestButton, title: "Hide Guest Screen", action: #selector(guestClicked(_:)))
         set(up: folderButton, title: "Open Photos Folder", action: #selector(folderClicked(_:)))
-        captureButton.controlSize = .large
-        captureButton.font = .systemFont(ofSize: 20, weight: .semibold)
-        captureButton.bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
+        set(up: newSessionButton, title: "New Session", action: #selector(newSessionClicked(_:)))
+        set(up: startButton, title: "Start Photos", action: #selector(startClicked(_:)))
+        set(up: pauseButton, title: "Pause Booth", action: #selector(pauseClicked(_:)))
+        for button in [startButton, pauseButton, captureButton] {
+            button.controlSize = .large
+            button.font = .systemFont(ofSize: 16, weight: .semibold)
+        }
+        startButton.bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
+
+        photosMenu.addItems(withTitles: BoothSettings.photoChoices.map { $0 == 1 ? "1 photo" : "\($0) photos" })
+        countdownMenu.addItems(withTitles: BoothSettings.countdownChoices.map { "\($0) second countdown" })
+        for menu in [photosMenu, countdownMenu] {
+            menu.target = self
+            menu.action = #selector(settingsChanged(_:))
+        }
+        guestsStartBox.target = self
+        guestsStartBox.action = #selector(settingsChanged(_:))
+        sessionMenu.target = self
+        sessionMenu.action = #selector(sessionMenuChanged(_:))
+        sessionMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        numberLabel.font = .monospacedDigitSystemFont(ofSize: 120, weight: .bold)
+        numberLabel.textColor = .white
 
         guestMenu.target = self
         guestMenu.action = #selector(guestMenuChanged(_:))
@@ -223,11 +319,17 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let top = NSStackView(views: [statusLabel, simulatedLabel, spacer, frameRateLabel])
         top.spacing = 16
+        let sessionRow = NSStackView(views: [heading("Session"), sessionMenu, newSessionButton, folderButton])
+        sessionRow.spacing = 10
+        let settingsRow = NSStackView(views: [photosMenu, countdownMenu, guestsStartBox])
+        settingsRow.spacing = 12
+        let buttonRow = NSStackView(views: [pauseButton, captureButton, startButton])
+        buttonRow.spacing = 10
 
         let sidebar = NSStackView(views: [
             heading("Camera"), connectButton,
             heading("Guest screen"), guestMenu, guestLabel, swapButton, guestButton,
-            heading("Last photo"), lastPhotoView, photoLabel, folderButton
+            heading("Last photo"), lastPhotoView, photoLabel
         ])
         sidebar.orientation = .vertical
         sidebar.alignment = .leading
@@ -235,18 +337,25 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         sidebar.setCustomSpacing(20, after: connectButton)
         sidebar.setCustomSpacing(20, after: guestButton)
 
-        for view in [top, picture, sidebar, messageLabel, captureButton] {
+        for view in [sessionRow, top, picture, numberLabel, sidebar, settingsRow, messageLabel, buttonRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         for view in [connectButton, guestMenu, guestLabel, swapButton, guestButton,
-                     lastPhotoView, photoLabel, folderButton] {
+                     lastPhotoView, photoLabel] {
             view.widthAnchor.constraint(equalTo: sidebar.widthAnchor).isActive = true
         }
 
+        // On a short window, the last photo shrinks before anything gets cut off.
+        let lastPhotoHeight = lastPhotoView.heightAnchor.constraint(equalToConstant: 140)
+        lastPhotoHeight.priority = .defaultLow
+
         let gap: CGFloat = 16
         NSLayoutConstraint.activate([
-            top.topAnchor.constraint(equalTo: content.topAnchor, constant: gap),
+            sessionRow.topAnchor.constraint(equalTo: content.topAnchor, constant: gap),
+            sessionRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
+            sessionRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -gap),
+            top.topAnchor.constraint(equalTo: sessionRow.bottomAnchor, constant: gap),
             top.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
             top.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
 
@@ -254,20 +363,32 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             sidebar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -gap),
             sidebar.widthAnchor.constraint(equalToConstant: 250),
             sidebar.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -gap),
-            lastPhotoView.heightAnchor.constraint(equalToConstant: 140),
+            lastPhotoHeight,
+            lastPhotoView.heightAnchor.constraint(greaterThanOrEqualToConstant: 70),
 
             picture.topAnchor.constraint(equalTo: top.bottomAnchor, constant: gap),
             picture.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: gap),
             picture.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: -gap),
-            picture.bottomAnchor.constraint(equalTo: captureButton.topAnchor, constant: -gap),
+            picture.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -gap),
+            numberLabel.centerXAnchor.constraint(equalTo: picture.centerXAnchor),
+            numberLabel.centerYAnchor.constraint(equalTo: picture.centerYAnchor),
+
+            settingsRow.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
+            settingsRow.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor),
+            settingsRow.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -gap),
 
             messageLabel.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
-            messageLabel.trailingAnchor.constraint(equalTo: captureButton.leadingAnchor, constant: -gap),
-            messageLabel.centerYAnchor.constraint(equalTo: captureButton.centerYAnchor),
+            messageLabel.trailingAnchor.constraint(equalTo: buttonRow.leadingAnchor, constant: -gap),
+            messageLabel.centerYAnchor.constraint(equalTo: buttonRow.centerYAnchor),
 
-            captureButton.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
-            captureButton.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -gap),
-            captureButton.widthAnchor.constraint(equalToConstant: 200),
+            buttonRow.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
+            buttonRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -gap),
+            buttonRow.heightAnchor.constraint(equalToConstant: 48),
+            startButton.widthAnchor.constraint(equalToConstant: 140),
+            pauseButton.widthAnchor.constraint(equalToConstant: 136),
+            captureButton.widthAnchor.constraint(equalToConstant: 100),
+            startButton.heightAnchor.constraint(equalToConstant: 48),
+            pauseButton.heightAnchor.constraint(equalToConstant: 48),
             captureButton.heightAnchor.constraint(equalToConstant: 48)
         ])
     }

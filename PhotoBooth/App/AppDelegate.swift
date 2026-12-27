@@ -8,6 +8,10 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var booth: BoothController?
+    private var sequence: GroupSequence?
+    private var library: SessionLibrary?
+    private var session: BoothSession?
+    private var keyMonitor: Any?
     private var displays: DisplayManager?
     private var operatorWindow: OperatorWindowController?
     private var guestWindow: GuestWindowController?
@@ -31,20 +35,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             camera = makeSimulatedCamera()
             note = error.localizedDescription
         }
-        let booth = BoothController(camera: camera, store: makeStore(for: camera), note: note)
+        let library = SessionLibrary(root: SessionLibrary.defaultRoot(simulated: camera.isSimulated))
+        let session: BoothSession
+        do {
+            session = try library.openLastOrTest()
+        } catch {
+            // Without a folder there is nowhere to keep photos, so don't pretend.
+            let alert = NSAlert()
+            alert.messageText = "Photo Booth can't make its photo folder"
+            alert.informativeText = "\(library.root.path)\n\n\(error.localizedDescription)"
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        let booth = BoothController(camera: camera, store: PhotoStore(folder: session.photosFolder), note: note)
+        let sequence = GroupSequence(booth: booth, settings: BoothSettings(from: .standard))
         let displays = DisplayManager()
-        let operatorWindow = OperatorWindowController(booth: booth, displays: displays)
+        let operatorWindow = OperatorWindowController(booth: booth, sequence: sequence, displays: displays)
         let guestWindow = GuestWindowController()
 
         booth.onFrame = { [weak operatorWindow, weak guestWindow] image in
             operatorWindow?.showFrame(image)
             guestWindow?.showFrame(image)
         }
-        booth.onChange = { [weak operatorWindow, weak guestWindow, weak booth] in
-            guard let booth else { return }
+        let redraw = { [weak operatorWindow, weak guestWindow, weak sequence] in
+            guard let sequence else { return }
             operatorWindow?.refresh()
-            guestWindow?.show(booth.screen)
+            guestWindow?.show(sequence.scene)
         }
+        booth.onChange = redraw
+        sequence.onChange = redraw
+        sequence.onGroupStart = { [weak self] in
+            guard let self, let session = self.session else { return }
+            self.library?.markInUse(session)
+        }
+        guestWindow.onTap = { [weak sequence] in sequence?.guestTapped() }
+        guestWindow.onRetake = { [weak sequence] in sequence?.retake() }
+        operatorWindow.onChooseSession = { [weak self] chosen in self?.open(named: chosen.folderName) }
+        operatorWindow.onNewSession = { [weak self] in self?.askForNewSession() }
         displays.operatorWindow = operatorWindow.window
         displays.onChange = { [weak operatorWindow, weak guestWindow, weak displays] in
             guard let displays else { return }
@@ -53,11 +81,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         self.booth = booth
+        self.sequence = sequence
+        self.library = library
         self.displays = displays
         self.operatorWindow = operatorWindow
         self.guestWindow = guestWindow
 
         NSApp.mainMenu = makeMenu()
+        show(session)
+        listenForStartKey()
 
         // Stop the Mac and its screens from going to sleep while the booth is open.
         stayAwake = ProcessInfo.processInfo.beginActivity(
@@ -91,29 +123,110 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return camera
     }
 
-    private func makeStore(for camera: CameraProvider) -> PhotoStore {
-        PhotoStore(folder: PhotoStore.defaultFolder(simulated: camera.isSimulated),
-                   prefix: camera.isSimulated ? "SIM" : "TEST")
+    /// Switches cameras. The session keeps its name, but pretend photos and real
+    /// photos live in different places, so it needs a folder in the other one.
+    private func switchTo(_ camera: CameraProvider) throws {
+        guard let booth, let session else { return }
+        let newLibrary = SessionLibrary(root: SessionLibrary.defaultRoot(simulated: camera.isSimulated))
+        let newSession = try newLibrary.open(folderNamed: session.folderName)
+        library = newLibrary
+        sequence?.startOver()
+        booth.use(camera, store: PhotoStore(folder: newSession.photosFolder), note: nil)
+        show(newSession)
+    }
+
+    private func showProblem(_ title: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        alert.runModal()
     }
 
     @objc private func useCanon(_ sender: Any?) {
         guard let booth, booth.isSimulated else { return }
         do {
-            let camera = CanonCameraProvider(sdk: try canonLibrary())
+            try switchTo(CanonCameraProvider(sdk: try canonLibrary()))
             simulatedCamera = nil
-            booth.use(camera, store: makeStore(for: camera), note: nil)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = "The Canon camera can't be used yet"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+            showProblem("The Canon camera can't be used yet", error)
         }
     }
 
     @objc private func useSimulated(_ sender: Any?) {
         guard let booth, !booth.isSimulated else { return }
-        let camera = makeSimulatedCamera()
-        booth.use(camera, store: makeStore(for: camera), note: nil)
+        do {
+            try switchTo(makeSimulatedCamera())
+        } catch {
+            simulatedCamera = nil
+            showProblem("The simulated camera can't be used", error)
+        }
+    }
+
+    // MARK: - Sessions
+
+    /// Points everything at a session: the folder, the group numbers and both screens.
+    private func show(_ newSession: BoothSession) {
+        guard let library else { return }
+        session = newSession
+        operatorWindow?.showSessions(library.all(), current: newSession)
+        sequence?.sessionChanged(title: newSession.name == SessionLibrary.testName ? "Photo Booth" : newSession.name)
+    }
+
+    private func open(named folderName: String) {
+        guard let library, let booth else { return }
+        do {
+            let opened = try library.open(folderNamed: folderName)
+            booth.use(PhotoStore(folder: opened.photosFolder))
+            show(opened)
+        } catch {
+            showProblem("That session can't be opened", error)
+            // Put the menu back to the session that is still open.
+            if let session { operatorWindow?.showSessions(library.all(), current: session) }
+        }
+    }
+
+    private func askForNewSession() {
+        guard let library, sequence?.isRunning == false else { return }
+        // Keep guests from starting a group while you type.
+        let wasPaused = sequence?.isPaused ?? false
+        sequence?.pause()
+        defer { if !wasPaused { sequence?.resume() } }
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "Spring Banquet"
+        let alert = NSAlert()
+        alert.messageText = "New session"
+        alert.informativeText = "Guests will see this name. Photos will save in Pictures > "
+            + "\(library.root.lastPathComponent), in a folder with today's date and this name."
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create Session")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        do {
+            open(named: try library.create(name: name).folderName)
+        } catch {
+            showProblem("The session folder can't be made", error)
+        }
+    }
+
+    // MARK: - A physical start button
+
+    /// Many USB buttons and presenter remotes act like a keyboard and type a space.
+    /// So the space bar starts a group, unless someone is typing.
+    private func listenForStartKey() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let isPlainSpace = event.charactersIgnoringModifiers == " "
+                && event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+            let isTyping = NSApp.modalWindow != nil || event.window?.firstResponder is NSText
+            guard isPlainSpace, !isTyping else { return event }
+            if !event.isARepeat { MainActor.assumeIsolated { self?.sequence?.start() } }
+            // Returning nil stops the space from also pressing a button on screen.
+            return nil
+        }
     }
 
     // MARK: - Menus

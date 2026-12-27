@@ -1,23 +1,6 @@
 import XCTest
 @testable import PhotoBooth
 
-/// A camera the tests control by hand.
-@MainActor
-private final class FakeCamera: CameraProvider {
-    let isSimulated = true
-    var onEvent: ((CameraEvent) -> Void)?
-    private(set) var captureCount = 0
-
-    func connect() { onEvent?(.statusChanged(.connected(name: "Fake"))) }
-    func disconnect() { onEvent?(.statusChanged(.disconnected)) }
-    func shutDown() { disconnect() }
-    func capturePhoto() { captureCount += 1 }
-
-    func sendPhoto() {
-        onEvent?(.photoCaptured(CapturedPhoto(data: Data("photo".utf8), fileExtension: "JPG")))
-    }
-}
-
 final class BoothControllerTests: XCTestCase {
 
     @MainActor
