@@ -7,9 +7,11 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     /// Asks the app to open another session, or make a new one.
     var onChooseSession: ((BoothSession) -> Void)?
     var onNewSession: (() -> Void)?
-    var onChooseBorder: (() -> Void)?
-    var onRemoveBorder: (() -> Void)?
-    var onPrinterSetup: (() -> Void)?
+    /// Nil means use no border.
+    var onUseBorder: ((URL?) -> Void)?
+    var onAddBorder: (() -> Void)?
+    var onOpenBacklog: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
 
     private let booth: BoothController
     private let sequence: GroupSequence
@@ -40,9 +42,12 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let numberLabel = NSTextField(labelWithString: "")
 
     private let copiesMenu = NSPopUpButton()
-    private let borderButton = NSButton()
-    private let removeBorderButton = NSButton()
-    private let printerButton = NSButton()
+    private let borderMenu = NSPopUpButton()
+    private let backlogButton = NSButton()
+    private let settingsButton = NSButton()
+    /// The files behind the border menu, in the same order.
+    private var borders: [URL] = []
+    private var currentBorder: URL?
     private let printAgainButton = NSButton()
     private let printerLabel = NSTextField(labelWithString: "")
 
@@ -205,9 +210,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
 
         copiesMenu.selectItem(at: BoothSettings.copyChoices.firstIndex(of: sequence.settings.copies) ?? 0)
-        borderButton.title = hasBorder ? "Change Border" : "Choose Border"
-        borderButton.isEnabled = canChange
-        removeBorderButton.isEnabled = hasBorder && canChange
+        borderMenu.isEnabled = canChange
         printAgainButton.isEnabled = desk.lastPage != nil && desk.hasPrinter
 
         let report = desk.printer.report
@@ -220,6 +223,29 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
         printerLabel.toolTip = printerLabel.stringValue
         printerLabel.textColor = report.problem == nil && desk.hasPrinter ? .secondaryLabelColor : .systemOrange
+    }
+
+    /// Fills the border menu: no border, everything in the library, then Add Border.
+    func showBorders(_ files: [URL], current: URL?) {
+        borders = files
+        currentBorder = current
+        borderMenu.removeAllItems()
+        var titles = ["No border"] + files.map(BorderLibrary.name)
+        // A border that was removed from the library still belongs to its session.
+        let isOwn = desk.border != nil && current == nil
+        if isOwn { titles.append("This session's border") }
+        for title in titles { borderMenu.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: "")) }
+        borderMenu.menu?.addItem(.separator())
+        borderMenu.menu?.addItem(NSMenuItem(title: "Add Border...", action: nil, keyEquivalent: ""))
+        selectCurrentBorder()
+    }
+
+    private func selectCurrentBorder() {
+        if let currentBorder, let index = borders.firstIndex(of: currentBorder) {
+            borderMenu.selectItem(at: index + 1)
+        } else {
+            borderMenu.selectItem(at: desk.border == nil ? 0 : borders.count + 1)
+        }
     }
 
     private func setStatus(_ text: String, color: NSColor) {
@@ -302,16 +328,26 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         onChooseSession?(sessions[index])
     }
 
-    @objc private func borderClicked(_ sender: Any?) {
-        onChooseBorder?()
+    @objc private func borderMenuChanged(_ sender: Any?) {
+        let index = borderMenu.indexOfSelectedItem
+        let isAdd = index == borderMenu.numberOfItems - 1
+        // Show what is really in use until the change has worked.
+        selectCurrentBorder()
+        if isAdd {
+            onAddBorder?()
+        } else if index == 0 {
+            onUseBorder?(nil)
+        } else if borders.indices.contains(index - 1) {
+            onUseBorder?(borders[index - 1])
+        }
     }
 
-    @objc private func removeBorderClicked(_ sender: Any?) {
-        onRemoveBorder?()
+    @objc private func backlogClicked(_ sender: Any?) {
+        onOpenBacklog?()
     }
 
-    @objc private func printerClicked(_ sender: Any?) {
-        onPrinterSetup?()
+    @objc private func settingsClicked(_ sender: Any?) {
+        onOpenSettings?()
     }
 
     @objc private func printAgainClicked(_ sender: Any?) {
@@ -364,9 +400,11 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         }
         startButton.bezelColor = NSColor(srgbRed: 0x2B / 255, green: 0x84 / 255, blue: 0x8E / 255, alpha: 1)
 
-        set(up: borderButton, title: "Choose Border", action: #selector(borderClicked(_:)))
-        set(up: removeBorderButton, title: "Remove Border", action: #selector(removeBorderClicked(_:)))
-        set(up: printerButton, title: "Printer Setup", action: #selector(printerClicked(_:)))
+        borderMenu.target = self
+        borderMenu.action = #selector(borderMenuChanged(_:))
+        borderMenu.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        set(up: backlogButton, title: "Photo Backlog", action: #selector(backlogClicked(_:)))
+        set(up: settingsButton, title: "Settings", action: #selector(settingsClicked(_:)))
         set(up: printAgainButton, title: "Print Last Again", action: #selector(printAgainClicked(_:)))
         copiesMenu.addItems(withTitles: BoothSettings.copyChoices.map {
             $0 == 0 ? "Don't print" : $0 == 1 ? "Print 1 copy" : "Print \($0) copies"
@@ -407,8 +445,8 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         // A long printer name is shortened with dots. Hover over it to read it all.
         printerLabel.lineBreakMode = .byTruncatingTail
         printerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderButton, removeBorderButton,
-                                           printerButton, printAgainButton, printerLabel])
+        let printRow = NSStackView(views: [heading("Prints"), copiesMenu, borderMenu, printAgainButton,
+                                           backlogButton, settingsButton, printerLabel])
         printRow.spacing = 10
         let settingsRow = NSStackView(views: [photosMenu, countdownMenu, guestsStartBox])
         settingsRow.spacing = 12

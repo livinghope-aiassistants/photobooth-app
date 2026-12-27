@@ -108,6 +108,25 @@ jobs:
           done
           sips -g pixelWidth -g pixelHeight screenshots/print-*.png
 
+      # Open the backlog and settings with their keyboard shortcuts, and check that
+      # the app keeps running and the print log is right.
+      - name: Open the backlog and settings
+        run: |
+          SESSION="$(find "$HOME/Pictures/Photo Booth Simulated" -maxdepth 1 -name "20*" | head -1)"
+          cat "$SESSION/Print log.csv"
+          test "$(wc -l < "$SESSION/Print log.csv")" -eq 3
+          mkdir -p "$HOME/Pictures/Photo Booth/Borders"
+          cp "Border templates"/*.png "$HOME/Pictures/Photo Booth/Borders/"
+          osascript -e 'tell application "System Events" to keystroke "b" using command down'
+          sleep 4
+          screencapture -x screenshots/7-backlog.png || true
+          osascript -e 'tell application "System Events" to keystroke "," using command down'
+          sleep 4
+          screencapture -x screenshots/8-settings.png || true
+          osascript -e 'tell application "System Events" to get name of windows of process "PhotoBooth"'
+          test "$(osascript -e 'tell application "System Events" to get name of windows of process "PhotoBooth"' | grep -c "Photo Backlog: Test photos.*\|Settings")" -ge 1
+          pgrep -x PhotoBooth
+
       - name: Show the pretend printer's log
         if: always()
         run: tail -30 printer.log || true

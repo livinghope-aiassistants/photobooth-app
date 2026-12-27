@@ -33,22 +33,21 @@ final class PrintLayout: @unchecked Sendable {
         }
     }
 
+    private convenience init(_ spots: PhotoSpots) {
+        self.init(page: spots.page, windows: spots.windows, border: nil, alpha: nil)
+    }
+
     // MARK: - Making a layout
 
     /// A plain layout for 1, 3 or 4 photos, used when there is no border design.
     static func plain(photos: Int) -> PrintLayout {
         switch photos {
         case 1:
-            return PrintLayout(page: .sideways, windows: [CGRect(x: 60, y: 60, width: 1680, height: 980)],
-                               border: nil, alpha: nil)
+            return PrintLayout(.sidewaysOne)
         case 4:
-            let windows = [0, 1].flatMap { row in
-                [0, 1].map { column in CGRect(x: 60 + column * 860, y: 50 + row * 520, width: 820, height: 490) }
-            }
-            return PrintLayout(page: .sideways, windows: windows, border: nil, alpha: nil)
+            return PrintLayout(.sidewaysFour)
         default:
-            let windows = (0..<3).map { CGRect(x: 40, y: 40 + $0 * 480, width: 520, height: 450) }
-            return PrintLayout(page: .strip, windows: windows, border: nil, alpha: nil)
+            return PrintLayout(.stripOfThree)
         }
     }
 
@@ -114,6 +113,18 @@ final class PrintLayout: @unchecked Sendable {
         } else {
             drawFooter(title: title, day: day, in: context)
         }
+        return context.makeImage()
+    }
+
+    /// One photo on its own, filling a whole 4 x 6.
+    static func fullPage(_ photo: CGImage) -> CGImage? {
+        let page: PageShape = photo.width >= photo.height ? .sideways : .upright
+        guard let context = makeContext(width: page.width, height: page.height, isSolid: true) else { return nil }
+        let size = CGSize(width: page.width, height: page.height)
+        let part = PrintMath.visiblePart(ofPhoto: CGSize(width: photo.width, height: photo.height), in: size)
+        let scale = size.width / part.width
+        context.draw(photo, in: CGRect(x: -part.minX * scale, y: -part.minY * scale,
+                                       width: CGFloat(photo.width) * scale, height: CGFloat(photo.height) * scale))
         return context.makeImage()
     }
 

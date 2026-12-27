@@ -30,8 +30,8 @@ final class ScreenTests: XCTestCase {
             let buttons = views.compactMap { $0 as? NSButton }
             for title in ["Capture", "Start Photos", "Pause Booth", "New Session", "Connect Camera",
                           "Swap Screens", "Hide Guest Screen", "Open Photos Folder",
-                          "Guests can start it themselves", "Choose Border", "Remove Border",
-                          "Printer Setup", "Print Last Again"] {
+                          "Guests can start it themselves", "Photo Backlog", "Settings",
+                          "Print Last Again"] {
                 let button = try XCTUnwrap(buttons.first { $0.title == title }, "\(title) is missing")
                 let frame = button.convert(button.bounds, to: content)
                 print("LAYOUT \(title) \(frame)")

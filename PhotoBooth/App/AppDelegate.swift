@@ -12,6 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sequence: GroupSequence?
     private var printer: MacPrinter?
     private var desk: PrintDesk?
+    private var backlog: BacklogWindowController?
+    private var settingsWindow: SettingsWindowController?
+    private var borderMaker: BorderMakerWindowController?
+    /// Real and pretend sessions share one set of borders.
+    private let borders = BorderLibrary(folder: SessionLibrary.defaultRoot(simulated: false).appendingPathComponent("Borders"))
     private var library: SessionLibrary?
     private var session: BoothSession?
     private var keyMonitor: Any?
@@ -70,7 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         booth.onChange = redraw
         sequence.onChange = redraw
-        desk.onChange = redraw
+        desk.onChange = { [weak self] in
+            redraw()
+            self?.settingsWindow?.refresh()
+        }
+        desk.onArchiveChange = { [weak self] in self?.backlog?.reload() }
         sequence.onGroupStart = { [weak self] in
             guard let self, let session = self.session else { return }
             self.library?.markInUse(session)
@@ -78,11 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guestWindow.onTap = { [weak sequence] in sequence?.guestTapped() }
         guestWindow.onRetake = { [weak sequence] in sequence?.retake() }
         guestWindow.onExtraCopy = { [weak sequence] in sequence?.printExtra() }
-        operatorWindow.onChooseBorder = { [weak self] in self?.chooseBorder() }
-        operatorWindow.onRemoveBorder = { [weak self] in self?.removeBorder() }
-        operatorWindow.onPrinterSetup = { [weak self] in
-            self?.whilePaused { self?.printer?.setUp() }
-        }
+        operatorWindow.onUseBorder = { [weak self] file in self?.useBorder(file) }
+        operatorWindow.onAddBorder = { [weak self] in self?.addBorders() }
+        operatorWindow.onOpenBacklog = { [weak self] in self?.openBacklog(nil) }
+        operatorWindow.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         operatorWindow.onChooseSession = { [weak self] chosen in self?.open(named: chosen.folderName) }
         operatorWindow.onNewSession = { [weak self] in self?.askForNewSession() }
         displays.operatorWindow = operatorWindow.window
@@ -184,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         session = newSession
         desk?.use(newSession)
         operatorWindow?.showSessions(library.all(), current: newSession)
+        refreshBorders()
         sequence?.sessionChanged(title: newSession.name == SessionLibrary.testName ? "Photo Booth" : newSession.name)
     }
 
@@ -236,39 +245,133 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Borders and printing
+    // MARK: - The other windows
 
-    private func chooseBorder() {
-        guard let desk, let session, sequence?.isRunning == false else { return }
-        whilePaused {
-            let panel = NSOpenPanel()
-            panel.message = "Choose a PNG with see-through areas where the photos go."
-            panel.prompt = "Use This Border"
-            panel.allowedContentTypes = [.png]
-            guard panel.runModal() == .OK, let file = panel.url else { return }
+    @objc private func openBacklog(_ sender: Any?) {
+        guard let desk else { return }
+        let window = backlog ?? BacklogWindowController(desk: desk)
+        backlog = window
+        window.open()
+    }
+
+    @objc private func openSettings(_ sender: Any?) {
+        settings()?.open()
+    }
+
+    private func settings() -> SettingsWindowController? {
+        guard let desk else { return nil }
+        if let settingsWindow { return settingsWindow }
+        let window = SettingsWindowController(library: borders, desk: desk)
+        window.onAddBorder = { [weak self] in self?.addBorders() }
+        window.onMakeBorder = { [weak self] in self?.openBorderMaker() }
+        window.onUseBorder = { [weak self] file in self?.useBorder(file) }
+        window.onPrinterSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp() } }
+        window.onTestPage = { [weak self] in self?.printTestPage(nil) }
+        settingsWindow = window
+        return window
+    }
+
+    private func openBorderMaker() {
+        let window = borderMaker ?? BorderMakerWindowController()
+        window.onNeedKey = { [weak self] in
+            Make.tell("Making borders in the app needs an OpenAI key",
+                      "Add one in Settings > ChatGPT. Or click Use ChatGPT Website to use your normal ChatGPT account.")
+            self?.settings()?.open(.chatGPT)
+        }
+        window.onAddBorder = { [weak self] in self?.addBorders() }
+        window.onKeep = { [weak self] border, name in self?.keepBorder(border, name: name) }
+        borderMaker = window
+        window.open()
+    }
+
+    // MARK: - Borders
+
+    private func refreshBorders() {
+        guard let session else { return }
+        operatorWindow?.showBorders(borders.all(), current: borders.match(for: session.borderFile))
+        settingsWindow?.reload()
+    }
+
+    /// Uses a border for this session. Nil means none.
+    private func useBorder(_ file: URL?) {
+        guard let desk, let session else { return }
+        guard sequence?.isRunning == false else {
+            Make.tell("A group is having photos taken", "Wait for them to finish, then choose the border again.")
+            return
+        }
+        do {
+            if let file { try desk.chooseBorder(file, for: session) } else { try desk.removeBorder(for: session) }
+        } catch {
+            showProblem("That border can't be used", error)
+        }
+        refreshBorders()
+    }
+
+    /// Adds one or more pictures to the library. The last one goes to work right away.
+    private func addBorders() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a border. If it has no see-through photo spots, the app will cut them for you."
+        panel.prompt = "Add"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        for file in panel.urls {
             do {
-                try desk.chooseBorder(file, for: session)
+                let data = try Data(contentsOf: file)
+                guard let border = try readyBorder(from: data, name: file.lastPathComponent) else { continue }
+                keepBorder(border, name: BorderLibrary.name(of: file))
             } catch {
-                showProblem("That border can't be used", error)
+                showProblem("\(file.lastPathComponent) can't be used as a border", error)
             }
         }
     }
 
-    private func removeBorder() {
-        guard let desk, let session, sequence?.isRunning == false else { return }
+    /// Returns a border that is ready to use, cutting photo spots if it needs them.
+    /// Nil means you clicked Cancel.
+    private func readyBorder(from data: Data, name: String) throws -> Data? {
         do {
-            try desk.removeBorder(for: session)
+            _ = try PrintLayout.border(from: data)
+            return data
+        } catch BorderProblem.noWindows, BorderProblem.wrongShape {
+            let picture = try BorderCutter.picture(from: data)
+            guard let spots = askForSpots(picture, name: name) else { return nil }
+            return try BorderCutter.cut(picture, spots: spots)
+        }
+    }
+
+    private func askForSpots(_ picture: CGImage, name: String) -> PhotoSpots? {
+        let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
+        menu.addItems(withTitles: PhotoSpots.allCases.map(\.title))
+        // Suggest the plan whose page is closest to the picture's shape.
+        let shape = Double(picture.width) / Double(picture.height)
+        func difference(_ spots: PhotoSpots) -> Double { abs(log(Double(spots.page.width) / Double(spots.page.height) / shape)) }
+        let closest = PhotoSpots.allCases.min { difference($0) < difference($1) } ?? .stripOfThree
+        menu.selectItem(at: closest.rawValue)
+
+        let alert = NSAlert()
+        alert.messageText = "Where should the photos go?"
+        alert.informativeText = "\(name) doesn't have photo spots the app can use as it is. Choose a plan, and the app "
+            + "will fit the picture to the page and cut the spots out. Your original file won't change."
+        alert.accessoryView = menu
+        alert.addButton(withTitle: "Cut Out Photo Spots")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return PhotoSpots(rawValue: menu.indexOfSelectedItem)
+    }
+
+    private func keepBorder(_ border: Data, name: String) {
+        do {
+            let file = try borders.add(border, name: name)
+            // During a group, only add it. You can choose it from the menu afterward.
+            if sequence?.isRunning == false { useBorder(file) } else { refreshBorders() }
         } catch {
-            showProblem("The border can't be removed", error)
+            showProblem("The border couldn't be saved", error)
         }
     }
 
     @objc private func printTestPage(_ sender: Any?) {
         guard let desk, let sequence, !desk.printTestPage(chosen: sequence.settings.photos) else { return }
-        let alert = NSAlert()
-        alert.messageText = "The test page didn't print"
-        alert.informativeText = "Click Printer Setup and choose a printer first."
-        alert.runModal()
+        Make.tell("The test page didn't print", "Choose a printer in Settings > Printer first.")
     }
 
     // MARK: - A physical start button
@@ -280,7 +383,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let isPlainSpace = event.charactersIgnoringModifiers == " "
                 && event.modifierFlags.intersection([.command, .option, .control]).isEmpty
             let isTyping = NSApp.modalWindow != nil || event.window?.firstResponder is NSText
-            guard isPlainSpace, !isTyping else { return event }
+            // In the backlog and settings, the space bar should work the normal way.
+            let isToolWindow = event.window?.identifier?.rawValue == "tool"
+            guard isPlainSpace, !isTyping, !isToolWindow else { return event }
             if !event.isARepeat { MainActor.assumeIsolated { self?.sequence?.start() } }
             // Returning nil stops the space from also pressing a button on screen.
             return nil
@@ -293,6 +398,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bar = NSMenu()
 
         let appMenu = NSMenu()
+        let settingsItem = appMenu.addItem(withTitle: "Settings...", action: #selector(openSettings(_:)), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Hide Photo Booth",
                         action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
@@ -301,6 +409,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appItem = NSMenuItem()
         appItem.submenu = appMenu
         bar.addItem(appItem)
+
+        // Without this menu, Command + V and its friends would do nothing.
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem()
+        editItem.submenu = editMenu
+        bar.addItem(editItem)
+
+        let photosMenu = NSMenu(title: "Photos")
+        let backlogItem = photosMenu.addItem(withTitle: "Photo Backlog", action: #selector(openBacklog(_:)), keyEquivalent: "b")
+        backlogItem.target = self
+        let photosItem = NSMenuItem()
+        photosItem.submenu = photosMenu
+        bar.addItem(photosItem)
 
         let cameraMenu = NSMenu(title: "Camera")
         let canon = cameraMenu.addItem(withTitle: "Use Canon Camera",

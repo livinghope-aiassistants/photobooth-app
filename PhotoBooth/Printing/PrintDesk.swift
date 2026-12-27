@@ -10,10 +10,13 @@ final class PrintDesk: PrintMaker {
     private(set) var border: PrintLayout?
     /// The most recent page, for reprints.
     private(set) var lastPage: CGImage?
-    private(set) var lastName = ""
+    private(set) var lastGroup = 0
     private(set) var problem: String?
 
     let printer: PhotoPrinter
+    /// Called when the backlog has something new to show.
+    var onArchiveChange: (() -> Void)?
+    private(set) var archive: GroupArchive
     private var folder: URL
     private var title = ""
     private var day = ""
@@ -26,6 +29,7 @@ final class PrintDesk: PrintMaker {
     init(printer: PhotoPrinter, session: BoothSession) {
         self.printer = printer
         folder = session.layoutsFolder
+        archive = GroupArchive(session: session)
         printer.onChange = { [weak self] in self?.onChange?() }
         use(session)
     }
@@ -36,11 +40,13 @@ final class PrintDesk: PrintMaker {
     /// reopen that session, even if the original file has moved.
     func use(_ session: BoothSession) {
         folder = session.layoutsFolder
+        archive = GroupArchive(session: session)
         title = session.name
         day = PrintDesk.longDay(session.day)
         border = nil
         lastPage = nil
         problem = nil
+        defer { onArchiveChange?() }
         if let data = try? Data(contentsOf: session.borderFile) {
             do {
                 border = try PrintLayout.border(from: data)
@@ -102,9 +108,10 @@ final class PrintDesk: PrintMaker {
                     self.problem = failure
                     if let page {
                         self.lastPage = page
-                        self.lastName = name
+                        self.lastGroup = group
                     }
                     done(page)
+                    self.onArchiveChange?()
                     self.onChange?()
                 }
             }
@@ -119,10 +126,39 @@ final class PrintDesk: PrintMaker {
     @discardableResult
     func printLast(copies: Int) -> Bool {
         guard printer.name != nil, let lastPage, let sheet = PrintLayout.sheet(for: lastPage) else { return false }
-        let worked = printer.send(sheet, copies: copies, title: "\(title), \(lastName)")
-        problem = worked ? nil : "The Mac could not send that print. Click Printer Setup and choose the printer again."
+        return send(sheet, group: lastGroup, what: "layout", copies: copies)
+    }
+
+    /// Prints a picture from the backlog. A photo is loaded away from the main
+    /// thread, because the booth may be in the middle of a group.
+    func print(_ file: URL, group: Int, what: String, copies: Int, done: @escaping @MainActor (Bool) -> Void) {
+        let isLayout = what == "layout"
+        let archive = self.archive
+        queue.async { [weak self] in
+            let picture = PhotoPreview.make(from: file, maxPixels: 2400)
+            let sheet = picture.flatMap { isLayout ? PrintLayout.sheet(for: $0) : PrintLayout.fullPage($0) }
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let sheet, self.hasPrinter else { return done(false) }
+                    done(self.send(sheet, group: group, what: what, copies: copies, archive: archive))
+                }
+            }
+        }
+    }
+
+    private func send(_ sheet: CGImage, group: Int, what: String, copies: Int, archive: GroupArchive? = nil) -> Bool {
+        let worked = printer.send(sheet, copies: copies, title: "\(title), group \(group), \(what)")
+        problem = worked ? nil : "The Mac could not send that print. In Settings > Printer, choose the printer again."
+        if worked { (archive ?? self.archive).recordPrint(group: group, what: what, copies: copies) }
         onChange?()
+        onArchiveChange?()
         return worked
+    }
+
+    /// A finished-looking page with the test family in it, to judge a border by.
+    static func sample(_ layout: PrintLayout) -> CGImage? {
+        layout.compose(photos: layout.windows.indices.map { TestPicture.makeFrame(seconds: Double($0) * 4) },
+                       title: "Your event", day: "Today")
     }
 
     /// Prints the current layout with test pictures, to check the paper and edges.

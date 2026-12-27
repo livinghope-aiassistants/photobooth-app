@@ -10,7 +10,14 @@ import ImageIO
 enum PhotoPreview {
 
     static func make(from data: Data, maxPixels: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { make(from: $0, maxPixels: maxPixels) }
+    }
+
+    static func make(from file: URL, maxPixels: Int) -> CGImage? {
+        CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { make(from: $0, maxPixels: maxPixels) }
+    }
+
+    private static func make(from source: CGImageSource, maxPixels: Int) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,
