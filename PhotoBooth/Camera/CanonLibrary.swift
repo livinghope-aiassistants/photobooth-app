@@ -39,7 +39,7 @@ final class CanonLibrary: @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .notFound:
-                return "Canon's SDK isn't in your home folder yet. Put EDSDK.framework in a folder there named Canon SDK."
+                return "To use the Canon, go to Settings > Camera and click Choose Canon SDK."
             case .blocked(let detail):
                 return "Canon's SDK was found but macOS would not open it. \(detail)"
             case .missingFunction(let name):
@@ -48,15 +48,21 @@ final class CanonLibrary: @unchecked Sendable {
         }
     }
 
-    /// Places to look, in order.
+    /// True if Canon's SDK is somewhere the app looks.
+    static var isInstalled: Bool { !searchPaths.isEmpty }
+
+    /// Every copy of Canon's SDK on this Mac that the app can use, best first.
     static var searchPaths: [URL] {
         let home = FileManager.default.homeDirectoryForCurrentUser
         // Canon's download has the piece we need inside EDSDK > Framework. So this
         // works whether you moved just that piece or the whole folder.
-        return ["Canon SDK/EDSDK.framework", "Canon SDK/Framework/EDSDK.framework",
+        let folders = ["Canon SDK/EDSDK.framework", "Canon SDK/Framework/EDSDK.framework",
                 "Canon SDK/EDSDK/Framework/EDSDK.framework", "EDSDK/Framework/EDSDK.framework",
                 "EDSDK/EDSDK.framework", "EDSDK.framework"]
-            .map { home.appendingPathComponent($0).appendingPathComponent("EDSDK") }
+            .map { home.appendingPathComponent($0) }
+        // The one chosen in Settings > Camera comes first.
+        return ([CanonInstaller.home.appendingPathComponent("EDSDK.framework")] + folders)
+            .compactMap(CanonInstaller.program)
     }
 
     static func load(from paths: [URL] = searchPaths) throws -> CanonLibrary {

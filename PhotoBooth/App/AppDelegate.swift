@@ -182,6 +182,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Lets you point to Canon's SDK in any of the forms it comes in, then switches
+    /// to the Canon right away.
+    private func chooseCanon() {
+        guard sequence?.isRunning == false else {
+            Make.tell("A group is having photos taken", "Wait for them to finish, then try again.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.message = "Choose Canon's zip file, the Macintosh disk image or the EDSDK folder."
+        panel.prompt = "Choose"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK, let choice = panel.url else { return }
+        Task {
+            do {
+                // Opening the disk image takes a few seconds, so don't freeze the screens.
+                try await Task.detached { try CanonInstaller.install(from: choice) }.value
+            } catch {
+                showProblem("That isn't Canon's SDK", error)
+                return
+            }
+            if loadedLibrary != nil {
+                Make.tell("Canon's SDK was replaced", "Quit Photo Booth and open it again to use the new copy.")
+            } else if sequence?.isRunning == false {
+                useCanon(nil)
+                if booth?.isSimulated == false {
+                    Make.tell("The Canon is set up", "Connect the camera by USB and turn it on. The app finds it by itself.")
+                }
+            }
+            settingsWindow?.refresh()
+        }
+    }
+
     @objc private func useSimulated(_ sender: Any?) {
         guard let booth, !booth.isSimulated else { return }
         do {
@@ -275,6 +308,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onMakeBorder = { [weak self] in self?.openBorderMaker() }
         window.onUseBorder = { [weak self] file in self?.useBorder(file) }
         window.onPrinterSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp() } }
+        window.onChooseCanon = { [weak self] in self?.chooseCanon() }
+        window.cameraStatus = { [weak self] in
+            guard let booth = self?.booth else { return "" }
+            if !booth.isSimulated { return "Using the Canon." }
+            return CanonLibrary.isInstalled ? "Canon's SDK is here, but the simulated camera is on."
+                : "Canon's SDK isn't set up yet, so the simulated camera is on."
+        }
         window.onStripSetup = { [weak self] in self?.whilePaused { self?.printer?.setUp(forStrips: true) } }
         window.onForgetStripSetup = { [weak self] in self?.printer?.forgetStripSettings() }
         window.hasStripSetup = { [weak self] in self?.printer?.hasStripSettings ?? false }

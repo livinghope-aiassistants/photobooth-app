@@ -171,20 +171,12 @@ Pictures/Photo Booth/2026-12-26 Spring Banquet/
 
 ## Add Canon's SDK
 
-The best place for Canon's SDK is:
+1. In the app, click **Settings**, then **Camera**, then **Choose Canon SDK**.
+2. Choose the zip file you got from Canon, `EDSDK_v13.21.10_Macintosh.zip`. You don't need to open it first.
 
-```
-~/Canon SDK/EDSDK.framework
-```
+The app opens it, takes the one piece it needs and switches to the Canon. The disk image, the `EDSDK` folder or `EDSDK.framework` work too. Do this once on every Mac that will use the camera.
 
-`~` means your home folder, the one that contains Desktop and Documents. Do this on every Mac that will use the camera. If you put Canon's whole `EDSDK` folder in your home folder instead, the app finds that too.
-
-1. Double-click Canon's download, `EDSDK_v13.21.10_Macintosh.zip`.
-2. Inside, double-click `Macintosh.dmg.zip`, then `Macintosh.dmg`. A *dmg* is a disk image: it opens like a USB stick.
-3. In the window that opens, go to **EDSDK**, then **Framework**.
-4. In Finder, press Shift + Command + H to open your home folder. Make a folder there called `Canon SDK`.
-5. Drag `EDSDK.framework` into it.
-6. Quit Photo Booth and open it again.
+The app keeps its copy in `~/Library/Application Support/Photo Booth/Canon SDK`, where updates don't touch it. A copy in a `Canon SDK` folder in your home folder still works.
 
 If macOS blocks the SDK, use **System Settings > Privacy & Security > Open Anyway**, as you did for the app.
 

@@ -171,6 +171,8 @@ final class ToolWindowTests: XCTestCase {
         try checkFit(settings.window, titles: ["Add Border", "Make One with ChatGPT", "Open Borders Folder", "Move to Trash"])
         settings.select(.printer)
         try checkFit(settings.window, titles: ["Printer Setup", "Print Test Page", "Strip Setup", "Use the Same Settings"])
+        settings.select(.camera)
+        try checkFit(settings.window, titles: ["Choose Canon SDK"])
         settings.select(.chatGPT)
         try checkFit(settings.window, titles: ["Save Key", "Get a Key from OpenAI", "Remove Key"])
 

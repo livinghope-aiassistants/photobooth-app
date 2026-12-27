@@ -1,6 +1,6 @@
 import AppKit
 
-/// Settings, in four tabs: your borders, the printer, ChatGPT and updates.
+/// Settings, in five tabs: your borders, the printer, the camera, ChatGPT and updates.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSCollectionViewDataSource, NSCollectionViewDelegate {
 
@@ -16,6 +16,9 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     var hasStripSetup: () -> Bool = { false }
 
     var onInstallUpdate: (() -> Void)?
+    var onChooseCanon: (() -> Void)?
+    /// Asks what to say about the camera.
+    var cameraStatus: () -> String = { "" }
 
     private let updater: Updater
     private let library: BorderLibrary
@@ -36,6 +39,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
     private let printerLabel = Make.label("", size: 15, weight: .semibold)
     private let stripLabel = Make.label("", weight: .semibold)
     private var forgetStripButton = NSButton()
+    private let cameraLabel = Make.label("", size: 15, weight: .semibold)
     private let versionLabel = Make.label("", size: 15, weight: .semibold)
     private let updateLabel = Make.label("")
     private var checkButton = NSButton()
@@ -55,6 +59,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         if let content = window.contentView { Make.fill(content, with: tabs, gap: 12) }
         addTab("Borders", makeBordersTab())
         addTab("Printer", makePrinterTab())
+        addTab("Camera", makeCameraTab())
         addTab("ChatGPT", makeChatTab())
         addTab("Updates", makeUpdatesTab())
         window.setContentSize(NSSize(width: 760, height: 560))
@@ -67,7 +72,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
         fatalError("SettingsWindowController is only created in code")
     }
 
-    enum Tab: Int { case borders, printer, chatGPT, updates }
+    enum Tab: Int { case borders, printer, camera, chatGPT, updates }
 
     /// Picks a tab without bringing the window to the front.
     func select(_ tab: Tab) { tabs.selectTabViewItem(at: tab.rawValue) }
@@ -101,6 +106,7 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
             printerLabel.stringValue = "No printer chosen yet"
         }
         refreshUpdates()
+        cameraLabel.stringValue = cameraStatus()
         let hasStrips = hasStripSetup()
         stripLabel.stringValue = hasStrips ? "Photo strips: their own settings" : "Photo strips: same settings as everything else"
         forgetStripButton.isEnabled = hasStrips
@@ -214,6 +220,18 @@ final class SettingsWindowController: NSWindowController, NSCollectionViewDataSo
             Make.label("Two strips print side by side on one 4 x 6 sheet. If your printer can cut them apart, click Strip "
                 + "Setup and turn on its 2 inch cut there. Leave it off in Printer Setup, or it will cut 4 x 6 prints "
                 + "in half too.", isDim: true)
+        ])
+    }
+
+    private func makeCameraTab() -> NSView {
+        let choose = ActionButton("Choose Canon SDK", isMain: true) { [weak self] in self?.onChooseCanon?() }
+        return topAligned([
+            cameraLabel, choose,
+            Make.label("Canon's SDK is the software that lets this app talk to the camera. Choose any one of these, and the "
+                + "app finds the right piece and keeps its own copy:", isDim: true),
+            Make.label("\u{2022} The zip file you got from Canon. Its name starts with EDSDK.\n"
+                + "\u{2022} The Macintosh disk image inside it\n\u{2022} The EDSDK folder, or EDSDK.framework", isDim: true),
+            Make.label("You only do this once on each Mac. Updates don't touch it.", isDim: true)
         ])
     }
 
