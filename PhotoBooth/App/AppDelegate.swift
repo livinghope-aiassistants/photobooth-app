@@ -32,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Automated tests start the app in the background. They don't need windows.
         if NSClassFromString("XCTestCase") != nil { return }
 
+        // Older versions were called PhotoBooth. After updating from one, give the
+        // app its new name in Applications, then open it again from there.
+        if AppSwapper.takeNewName(Bundle.main.bundleURL) { return Updater.reopen(AppSwapper.named(Bundle.main.bundleURL)) }
+
         NSApp.appearance = NSAppearance(named: .darkAqua)
 
         // Use the real camera if Canon's SDK is on this Mac. If it isn't, use the
@@ -51,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             // Without a folder there is nowhere to keep photos, so don't pretend.
             let alert = NSAlert()
-            alert.messageText = "Photo Booth can't make its photo folder"
+            alert.messageText = "OnThree can't make its photo folder"
             alert.informativeText = "\(library.root.path)\n\n\(error.localizedDescription)"
             alert.runModal()
             NSApp.terminate(nil)
@@ -204,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             if loadedLibrary != nil {
-                Make.tell("Canon's SDK was replaced", "Quit Photo Booth and open it again to use the new copy.")
+                Make.tell("Canon's SDK was replaced", "Quit OnThree and open it again to use the new copy.")
             } else if sequence?.isRunning == false {
                 useCanon(nil)
                 if booth?.isSimulated == false {
@@ -234,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         desk?.use(newSession)
         operatorWindow?.showSessions(library.all(), current: newSession)
         refreshBorders()
-        sequence?.sessionChanged(title: newSession.name == SessionLibrary.testName ? "Photo Booth" : newSession.name)
+        sequence?.sessionChanged(title: newSession.name == SessionLibrary.testName ? "OnThree" : newSession.name)
     }
 
     private func open(named folderName: String) {
@@ -488,10 +492,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let updateItem = appMenu.addItem(withTitle: "Check for Updates...", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         updateItem.target = self
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Hide Photo Booth",
+        appMenu.addItem(withTitle: "Hide OnThree",
                         action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Quit Photo Booth",
+        appMenu.addItem(withTitle: "Quit OnThree",
                         action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let appItem = NSMenuItem()
         appItem.submenu = appMenu

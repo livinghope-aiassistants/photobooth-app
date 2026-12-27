@@ -5,7 +5,7 @@
 	};
 	objectVersion = 77;
 	objects = {
-		A1B000000000000000000001 /* PhotoBooth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoBooth.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B000000000000000000001 /* OnThree.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OnThree.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B000000000000000000002 /* PhotoBoothTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhotoBoothTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B000000000000000000003 /* PhotoBooth */ = {isa = PBXFileSystemSynchronizedRootGroup; path = PhotoBooth; sourceTree = "<group>"; };
 		A1B000000000000000000004 /* PhotoBoothTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = PhotoBoothTests; sourceTree = "<group>"; };
@@ -165,12 +165,13 @@
 		A1B000000000000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Photo Booth App";
+				INFOPLIST_KEY_CFBundleDisplayName = OnThree;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -179,7 +180,8 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = PhotoBooth;
+				PRODUCT_NAME = OnThree;
 				SWIFT_OBJC_BRIDGING_HEADER = PhotoBooth/Camera/CanonInterface.h;
 			};
 			name = Debug;
@@ -187,12 +189,13 @@
 		A1B000000000000000000016 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Photo Booth App";
+				INFOPLIST_KEY_CFBundleDisplayName = OnThree;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -201,7 +204,8 @@
 				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = PhotoBooth;
+				PRODUCT_NAME = OnThree;
 				SWIFT_OBJC_BRIDGING_HEADER = PhotoBooth/Camera/CanonInterface.h;
 			};
 			name = Release;
@@ -224,7 +228,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoBooth.app/Contents/MacOS/PhotoBooth";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OnThree.app/Contents/MacOS/OnThree";
 			};
 			name = Debug;
 		};
@@ -237,7 +241,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.churchlh.photobooth.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoBooth.app/Contents/MacOS/PhotoBooth";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OnThree.app/Contents/MacOS/OnThree";
 			};
 			name = Release;
 		};

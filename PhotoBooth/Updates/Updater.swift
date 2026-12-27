@@ -85,11 +85,11 @@ final class Updater {
     }
 
     /// Quits, waits for the old copy to finish closing, then opens the new one.
-    static func reopen() {
+    static func reopen(_ app: URL = Bundle.main.bundleURL) {
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         helper.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "reopen",
-                            "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundlePath]
+                            "\(ProcessInfo.processInfo.processIdentifier)", app.path]
         try? helper.run()
         NSApp.terminate(nil)
     }
@@ -114,6 +114,18 @@ enum AppSwapper {
         }
     }
 
+    /// The same place, with the app's real name.
+    static func named(_ app: URL) -> URL { app.deletingLastPathComponent().appendingPathComponent("OnThree.app") }
+
+    /// Renames PhotoBooth.app to OnThree.app. Returns true if it did. Only happens in
+    /// an Applications folder, and never on top of another copy.
+    static func takeNewName(_ app: URL) -> Bool {
+        guard app.lastPathComponent == "PhotoBooth.app",
+              app.deletingLastPathComponent().lastPathComponent == "Applications",
+              !FileManager.default.fileExists(atPath: named(app).path) else { return false }
+        return (try? FileManager.default.moveItem(at: app, to: named(app))) != nil
+    }
+
     static func install(zip: URL, release: Release, over app: URL, keepOldIn oldFolder: URL = previousFolder) throws {
         // A "hash" is a fingerprint of a file. If even one letter of the file is
         // different, the fingerprint is completely different.
@@ -125,7 +137,9 @@ enum AppSwapper {
         let work = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
         defer { try? manager.removeItem(at: work) }
         try run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path])
-        let new = work.appendingPathComponent("PhotoBooth.app")
+        // The download keeps its old name inside, so older versions can still update.
+        let new = ["OnThree.app", "PhotoBooth.app"].map { work.appendingPathComponent($0) }
+            .first { manager.fileExists(atPath: $0.path) } ?? work.appendingPathComponent("OnThree.app")
 
         // Read the file directly. macOS remembers what it saw in bundles before.
         guard let info = NSDictionary(contentsOf: new.appendingPathComponent("Contents/Info.plist")),

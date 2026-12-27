@@ -106,6 +106,18 @@ final class UpdateTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
     }
 
+    func testTheOldNameChangesOnceAndOnlyInApplications() throws {
+        let elsewhere = try makeApp(in: folder.appendingPathComponent("Downloads"), number: 9)
+        XCTAssertFalse(AppSwapper.takeNewName(elsewhere))
+        let app = try makeApp(in: folder.appendingPathComponent("Applications"), number: 9)
+        XCTAssertTrue(AppSwapper.takeNewName(app))
+        XCTAssertEqual(number(of: AppSwapper.named(app)), "9")
+        // A second copy must not land on top of the first.
+        let another = try makeApp(in: folder.appendingPathComponent("Applications"), number: 8)
+        XCTAssertFalse(AppSwapper.takeNewName(another))
+        XCTAssertEqual(number(of: AppSwapper.named(app)), "9")
+    }
+
     func testAnAppThatWasNeverMovedIsToldToMove() {
         XCTAssertThrowsError(try AppSwapper.checkPlace(URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/1/d/PhotoBooth.app"))) {
             XCTAssertEqual($0 as? UpdateProblem, .notInstalled)

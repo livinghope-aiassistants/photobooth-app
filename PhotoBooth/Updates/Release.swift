@@ -43,12 +43,12 @@ enum UpdateProblem: LocalizedError, Equatable {
         case .damaged:
             return "The download didn't match the file GitHub published, so it was thrown away. Try again."
         case .wrongApp:
-            return "The download isn't a newer Photo Booth, so it was thrown away."
+            return "The download isn't a newer OnThree, so it was thrown away."
         case .notInstalled:
-            return "Drag Photo Booth into your Applications folder and open it from there. Then it can update itself."
+            return "Drag OnThree into your Applications folder and open it from there. Then it can update itself."
         case .notAllowed(let details):
             return "macOS didn't let the app replace itself. Open System Settings > Privacy & Security > App Management, "
-                + "turn on Photo Booth, then try again. You can also download the new version by hand. (\(details))"
+                + "turn on OnThree, then try again. You can also download the new version by hand. (\(details))"
         }
     }
 }

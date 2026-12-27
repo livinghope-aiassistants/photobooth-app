@@ -55,7 +55,10 @@ final class ScreenTests: XCTestCase {
             // Nothing may sit on top of anything else.
             let controls = views.filter { ($0 is NSControl) && !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 }
                 .filter { !(($0 as? NSTextField)?.stringValue.isEmpty ?? false) }
-                .map { ($0, $0.convert($0.bounds, to: content)) }
+                
+                // Mac buttons have an invisible margin. Measure the part you can see.
+                .map { ($0, $0.convert($0.alignmentRect(forFrame: $0.frame), from: $0.superview) as NSRect) }
+                .map { ($0.0, $0.0.convert($0.1, to: content)) }
             for (index, first) in controls.enumerated() {
                 XCTAssertTrue(content.bounds.contains(first.1), "\(first.0) is cut off: \(first.1)")
                 for second in controls[(index + 1)...] where !first.0.isDescendant(of: second.0)

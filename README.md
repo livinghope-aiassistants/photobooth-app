@@ -1,8 +1,8 @@
-# Photo Booth
+# OnThree
 
 A Mac photo booth app for a tethered Canon camera, with one screen for the operator and one for guests.
 
-**Where things stand.** The code for connecting a Canon, live view, taking photos and reconnecting is written. It has been tested against a fake camera that follows Canon's manual, but **not yet with a real camera**. Without Canon's SDK installed, the app uses a *simulated camera* and says so on screen.
+**Where things stand.** It works with a real Canon EOS R6 and a real second screen. Without Canon's SDK installed, the app uses a *simulated camera* and says so on screen.
 
 The booth can run a group by itself: a guest starts it, it takes the photos, and they save in that event's folder. Then it prints them, with your own border design if you choose one. Printing has been tested with a pretend printer, but **not yet with a real one**. Making borders with ChatGPT has been tested with a stand-in for OpenAI's service, but **not yet with a real key**.
 
@@ -13,7 +13,7 @@ You don't need Xcode for this. The Mac needs **macOS 14.2 or later**. Canon says
 1. On that Mac, open this repository's [newest version](https://github.com/livinghope-aiassistants/photobooth-app/releases/latest).
 2. Under **Assets**, click **PhotoBooth-app.zip**. You don't need to sign in.
 3. Ignore the two **Source code** files. Those are the recipe, not the app.
-4. In Downloads, double-click the zip file until you see **PhotoBooth** (the app).
+4. In Downloads, double-click the zip file until you see **PhotoBooth** (the app). It takes its new name, OnThree, the first time you open it from Applications.
 5. Drag **PhotoBooth** into your **Applications** folder.
 6. Double-click it. The first time, macOS will probably block it, because the app isn't registered with Apple.
 7. If it's blocked, click Done or Cancel, not Move to Trash. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to PhotoBooth. You only do this once per version.
@@ -30,7 +30,7 @@ You can also check yourself in **Settings > Updates**.
 - It never installs anything without your click, so nothing changes in the middle of an event. Update at least a day before an event, then run a test group.
 - Photos, sessions, borders and settings aren't touched. macOS may ask once for permission to use your saved OpenAI key.
 - The version you had before is kept in `~/Library/Application Support/Photo Booth/Previous version`.
-- If macOS stops the update, turn on Photo Booth in **System Settings > Privacy & Security > App Management**, then try again.
+- If macOS stops the update, turn on OnThree in **System Settings > Privacy & Security > App Management**, then try again.
 
 Anyone who can change this repository's main branch can send code to every booth Mac. Use two-step sign-in on GitHub, and be careful who you add.
 
@@ -257,6 +257,10 @@ Not every printer tells the Mac when it's out of paper. If step 6 shows no messa
 ## How it looks
 
 The guest screen and the plain print use Living Hope's teal, grey and ivory, square corners, and the Montserrat and DM Sans fonts. All of that lives in `PhotoBooth/Screens/Brand.swift`, so one change there changes every guest screen. The Living Hope name and logo aren't shown, so the booth also suits weddings.
+
+The app was called Photo Booth while it was being built. The code, the download and the folders on your Mac keep that name, so nothing you already have needs to move.
+
+The icon has two versions. Four faces blur together at the tiniest sizes, so those show two. Both are in `PhotoBooth/Assets.xcassets`.
 
 The fonts are in `PhotoBooth/Fonts` with their licenses (SIL Open Font License). The design pass followed [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0.
 

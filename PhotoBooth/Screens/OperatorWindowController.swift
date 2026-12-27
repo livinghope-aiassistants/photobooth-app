@@ -74,7 +74,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
-        window.title = "Photo Booth"
+        window.title = "OnThree"
         window.contentMinSize = NSSize(width: 960, height: 720)
         // A full-screen window can't be moved, which would break Swap Screens.
         window.collectionBehavior = [.fullScreenNone]
@@ -119,7 +119,7 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             sessionMenu.menu?.addItem(NSMenuItem(title: session.folderName, action: nil, keyEquivalent: ""))
         }
         if let index = all.firstIndex(of: current) { sessionMenu.selectItem(at: index) }
-        window?.title = "Photo Booth: \(current.name)"
+        window?.title = "OnThree: \(current.name)"
     }
 
     /// Makes everything on screen match the current state.

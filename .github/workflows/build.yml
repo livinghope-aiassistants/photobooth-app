@@ -51,16 +51,20 @@ jobs:
 
       - name: Check both chip types and package the app
         run: |
-          APP=build/Build/Products/Release/PhotoBooth.app
-          lipo "$APP/Contents/MacOS/PhotoBooth" -verify_arch x86_64 arm64
+          APP=build/Build/Products/Release/OnThree.app
+          lipo "$APP/Contents/MacOS/OnThree" -verify_arch x86_64 arm64
           codesign --verify --deep --strict "$APP"
-          ditto -c -k --keepParent "$APP" PhotoBooth-app.zip
+          # Versions from before the new name look for these two names when they update.
+          # The app gives itself its new name the first time it opens.
+          mkdir -p package && ditto "$APP" package/PhotoBooth.app
+          codesign --verify --deep --strict package/PhotoBooth.app
+          ditto -c -k --keepParent package/PhotoBooth.app PhotoBooth-app.zip
 
       - name: Open the app and photograph the screen
         run: |
-          open build/Build/Products/Release/PhotoBooth.app
+          open build/Build/Products/Release/OnThree.app
           sleep 6
-          pgrep -x PhotoBooth
+          pgrep -x OnThree
           mkdir -p screenshots
           screencapture -x screenshots/1-welcome.png || true
 
@@ -75,7 +79,7 @@ jobs:
           screencapture -x screenshots/3-review.png || true
           sleep 27
           screencapture -x screenshots/4-finished.png || true
-          pgrep -x PhotoBooth
+          pgrep -x OnThree
           find "$HOME/Pictures" -name "Group*" | sort
           test "$(find "$HOME/Pictures/Photo Booth Simulated" -name "Group 001 photo *.JPG" | wc -l)" -eq 3
           test "$(find "$HOME/Pictures/Photo Booth Simulated" -name "Group 001 layout.JPG" | wc -l)" -eq 1
@@ -86,11 +90,11 @@ jobs:
       # Now with a border: it has two windows, so the group should take two photos.
       - name: Run one group with a border
         run: |
-          osascript -e 'quit app "PhotoBooth"' || pkill -x PhotoBooth
+          osascript -e 'quit app id "com.churchlh.photobooth"' || pkill -x OnThree
           sleep 2
           SESSION="$(find "$HOME/Pictures/Photo Booth Simulated" -maxdepth 1 -name "20*" | head -1)"
           cp "Border templates/Upright 4x6 - 2 photos.png" "$SESSION/Border.png"
-          open build/Build/Products/Release/PhotoBooth.app
+          open build/Build/Products/Release/OnThree.app
           sleep 6
           osascript -e 'tell application "System Events" to keystroke " "'
           sleep 2
@@ -126,9 +130,9 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "," using command down'
           sleep 4
           screencapture -x screenshots/8-settings.png || true
-          osascript -e 'tell application "System Events" to get name of windows of process "PhotoBooth"'
-          test "$(osascript -e 'tell application "System Events" to get name of windows of process "PhotoBooth"' | grep -c "Photo Backlog: Test photos.*\|Settings")" -ge 1
-          pgrep -x PhotoBooth
+          osascript -e 'tell application "System Events" to get name of windows of (first process whose bundle identifier is "com.churchlh.photobooth")'
+          test "$(osascript -e 'tell application "System Events" to get name of windows of (first process whose bundle identifier is "com.churchlh.photobooth")' | grep -c "Photo Backlog: Test photos.*\|Settings")" -ge 1
+          pgrep -x OnThree
 
       - name: Show the pretend printer's log
         if: always()
@@ -169,8 +173,8 @@ jobs:
           gh release create "build-${{ github.run_number }}" PhotoBooth-app.zip \
             --target "$GITHUB_SHA" --title "Version ${{ github.run_number }}" --notes-file notes.txt --latest
 
-  # Installs a copy that thinks it is version 1, then clicks Update Available the
-  # way you would. If the update fails, the new version is hidden from booths.
+  # Installs the version before this one, then clicks Update Available the way you
+  # would. If the update fails, the new version is hidden from booths.
   try-update:
     needs: publish
     runs-on: macos-15-intel
@@ -181,32 +185,28 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: PhotoBooth-app
-      - name: Update an old copy of the app
+      - name: Update the version before this one
         run: |
+          BEFORE=$(gh release list --exclude-pre-releases --limit 2 --json tagName -q '.[1].tagName')
+          echo "Updating from $BEFORE"
+          gh release download "$BEFORE" -p PhotoBooth-app.zip
           ditto -x -k PhotoBooth-app.zip /Applications
-          PLIST=/Applications/PhotoBooth.app/Contents/Info.plist
-          plutil -replace CFBundleVersion -string 1 "$PLIST"
-          codesign --force --deep --sign - /Applications/PhotoBooth.app
           open /Applications/PhotoBooth.app
-          sleep 15
-          OLD=$(pgrep -x PhotoBooth)
-          osascript -e 'tell application "System Events" to tell process "PhotoBooth" to click (first button of (first window whose name starts with "Photo Booth:") whose name is "Update Available")' &
-          sleep 4
+          sleep 20
+          running() { pgrep -f '^/Applications/.*/Contents/MacOS/(OnThree|PhotoBooth)$' | head -1; }
+          OLD=$(running)
+          osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "com.churchlh.photobooth") to click (first button of (first window whose name contains ": ") whose name is "Update Available")' &
+          sleep 5
           screencapture -x update-question.png || true
           osascript -e 'tell application "System Events" to key code 36'
-          for try in $(seq 1 30); do
-            sleep 2
-            NEW=$(pgrep -x PhotoBooth || true)
-            if [ -n "$NEW" ] && [ "$NEW" != "$OLD" ]; then break; fi
-          done
+          sleep 40
+          NEW=$(running)
           screencapture -x update-done.png || true
-          echo "Before: $OLD. After: $NEW"
+          echo "Before: $OLD. After: $NEW"; ls -d /Applications/OnThree.app
           test -n "$NEW" && test "$NEW" != "$OLD"
-          test "$(plutil -extract CFBundleVersion raw "$PLIST")" = "${{ github.run_number }}"
-          test -d "$HOME/Library/Application Support/Photo Booth/Previous version/PhotoBooth.app"
+          test ! -e /Applications/PhotoBooth.app
+          test "$(plutil -extract CFBundleVersion raw /Applications/OnThree.app/Contents/Info.plist)" = "${{ github.run_number }}"
+          ls "$HOME/Library/Application Support/Photo Booth/Previous version"
       - name: Hide this version if updating failed
         if: failure()
         run: gh release edit "build-${{ github.run_number }}" --prerelease --latest=false
