@@ -17,6 +17,11 @@ final class ScreenTests: XCTestCase {
         let long = try XCTUnwrap(BoothSession(folder: folder.appendingPathComponent(
             "2026-12-26 The Living Hope Daddy Daughter Date Night And Dessert Party")))
         controller.showSessions([long], current: long)
+        // Show the update button too, so its place is checked along with the rest.
+        controller.showUpdate(try XCTUnwrap(Release(json: Data("""
+            {"tag_name":"build-9","assets":[{"name":"PhotoBooth-app.zip","digest":"sha256:\(String(repeating: "a", count: 64))",
+            "browser_download_url":"\(Release.downloadsFolder)build-9/PhotoBooth-app.zip"}]}
+            """.utf8))))
         let window = try XCTUnwrap(controller.window)
         let content = try XCTUnwrap(window.contentView)
 
@@ -30,7 +35,7 @@ final class ScreenTests: XCTestCase {
             let buttons = views.compactMap { $0 as? NSButton }
             for title in ["Capture", "Start Photos", "Pause Booth", "New Session", "Connect Camera",
                           "Swap Screens", "Hide Guest Screen", "Open Photos Folder",
-                          "Guests can start it themselves", "Photo Backlog", "Settings",
+                          "Guests can start it themselves", "Photo Backlog", "Settings", "Update Available",
                           "Print Last Again"] {
                 let button = try XCTUnwrap(buttons.first { $0.title == title }, "\(title) is missing")
                 let frame = button.convert(button.bounds, to: content)
@@ -41,7 +46,7 @@ final class ScreenTests: XCTestCase {
             }
 
             // Nothing may sit on top of anything else.
-            let controls = views.filter { ($0 is NSControl) && !$0.isHidden && $0.bounds.width > 0 }
+            let controls = views.filter { ($0 is NSControl) && !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 }
                 .filter { !(($0 as? NSTextField)?.stringValue.isEmpty ?? false) }
                 .map { ($0, $0.convert($0.bounds, to: content)) }
             for (index, first) in controls.enumerated() {
