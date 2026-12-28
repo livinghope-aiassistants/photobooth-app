@@ -27,6 +27,8 @@ final class ScreenTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
 
         // Two groups, so both pairs of Yes and No buttons are showing.
+        try FileManager.default.createDirectory(at: session.folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
         try desk.setAnswer(.yes, group: 41)
         try desk.setAnswer(.no, group: 42)
         desk.use(session)
