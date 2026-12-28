@@ -189,7 +189,7 @@ final class ToolWindowTests: XCTestCase {
     func testALabelChangesNothingElse() throws {
         let file = root.appendingPathComponent("photo.JPG")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let picture = TestPicture.makeFrame(seconds: 1)
+        let picture = try XCTUnwrap(TestPicture.makeFrame(seconds: 1))
         let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, picture, [
             kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Canon EOS R6", kCGImagePropertyTIFFOrientation: 1],
