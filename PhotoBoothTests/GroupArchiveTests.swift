@@ -49,24 +49,64 @@ final class GroupArchiveTests: XCTestCase {
         XCTAssertEqual(log.split(separator: "\n").count, 3)
     }
 
-    func testOKToPostCopiesAndNeverTouchesTheOriginals() throws {
-        try archive.setOKToPost(true, for: group(1))
-        XCTAssertTrue(try group(1).isOKToPost)
-        XCTAssertFalse(try group(12).isOKToPost)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: archive.postFolder.path).count, 4)
-        // Doing it twice is harmless.
-        try archive.setOKToPost(true, for: group(1))
+    private func answer(_ answer: SharingAnswer, _ group: Int) throws {
+        try archive.recordAnswer(answer, group: group)
+        try archive.applyAnswer(group: group)
+    }
 
-        try archive.setOKToPost(false, for: group(1))
-        XCTAssertFalse(try group(1).isOKToPost)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: archive.postFolder.path).count, 0)
+    private var posted: [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: archive.postFolder.path)) ?? []).sorted()
+    }
+
+    func testAYesMakesCopiesAndANoTakesThemAway() throws {
+        try answer(.yes, 1)
+        XCTAssertEqual(try group(1).answer, .yes)
+        XCTAssertEqual(try group(12).answer, .notAsked)
+        XCTAssertEqual(posted.count, 4)
+        // Doing it twice is harmless.
+        try answer(.yes, 1)
+        XCTAssertEqual(posted.count, 4)
+
+        try answer(.no, 1)
+        XCTAssertEqual(try group(1).answer, .no)
+        XCTAssertEqual(posted, [])
         XCTAssertEqual(try group(1).photos.count, 3)
         XCTAssertNotNil(try group(1).layout)
+
+        // The latest answer counts, and the file keeps every one, even after a restart.
+        archive = GroupArchive(session: archive.session)
+        XCTAssertEqual(archive.answers(), [1: .no])
+        XCTAssertEqual(try String(contentsOf: archive.answerLog, encoding: .utf8).split(separator: "\n").count, 4)
+    }
+
+    func testEveryPhotoIsLabeledEvenTheRetakes() throws {
+        let photos = PhotoStore(folder: archive.session.photosFolder)
+        _ = try photos.save(Data("again".utf8), fileExtension: "JPG", as: Shot(group: 2, photo: 1, isRetake: true))
+        var labeled: [String] = []
+        archive = GroupArchive(session: archive.session) { answer, file in
+            XCTAssertEqual(answer, .no)
+            labeled.append(file.lastPathComponent)
+        }
+        try archive.applyAnswer(group: 2)
+        XCTAssertEqual(labeled, [], "Nobody asked, so nothing changes")
+        try answer(.no, 2)
+        XCTAssertEqual(labeled.count, 5)
+        XCTAssertTrue(labeled.allSatisfy { $0.hasPrefix("Group 002") })
+        XCTAssertEqual(posted, [])
+    }
+
+    func testIfLabelingFailsNothingIsPosted() throws {
+        try answer(.yes, 1)
+        archive = GroupArchive(session: archive.session) { _, _ in throw CocoaError(.fileWriteUnknown) }
+        XCTAssertThrowsError(try answer(.no, 1))
+        XCTAssertEqual(posted, [])
+        XCTAssertEqual(try group(1).answer, .no)
     }
 
     func testSearchAndFilters() throws {
         archive.recordPrint(group: 1, what: "layout", copies: 1)
-        try archive.setOKToPost(true, for: group(2))
+        try answer(.yes, 2)
+        try answer(.no, 12)
         let groups = archive.groups()
         func find(_ text: String, _ filter: BacklogFilter = .all) -> [Int] {
             GroupArchive.matching(groups, search: text, filter: filter).map(\.number)
@@ -77,6 +117,8 @@ final class GroupArchiveTests: XCTestCase {
         XCTAssertEqual(find("Group 2"), [2])
         XCTAssertEqual(find("", .notPrinted), [12, 2])
         XCTAssertEqual(find("", .okToPost), [2])
+        XCTAssertEqual(find("", .saidNo), [12])
+        XCTAssertEqual(find("", .notAsked), [1])
         XCTAssertEqual(find("99"), [])
     }
 

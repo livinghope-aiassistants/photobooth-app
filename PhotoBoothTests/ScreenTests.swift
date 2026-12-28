@@ -26,6 +26,18 @@ final class ScreenTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         let content = try XCTUnwrap(window.contentView)
 
+        // Two groups, so both pairs of Yes and No buttons are showing.
+        try desk.setAnswer(.yes, group: 41)
+        try desk.setAnswer(.no, group: 42)
+        desk.use(session)
+        controller.refresh()
+        let answers = allSubviews(of: content).compactMap { $0 as? NSSegmentedControl }
+        XCTAssertEqual(answers.map(\.selectedSegment), [1, 0])
+        XCTAssertTrue(answers.allSatisfy { $0.isEnabled && !$0.isHidden })
+        answers[0].selectedSegment = 0
+        answers[0].sendAction(answers[0].action, to: answers[0].target)
+        XCTAssertEqual(desk.answers[42], .yes)
+
         // Check the normal size and the smallest size the window allows.
         for size in [NSSize(width: 1180, height: 780), window.contentMinSize] {
             window.setContentSize(size)

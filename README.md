@@ -150,11 +150,28 @@ Click **Photo Backlog** to see every group from this session. The booth keeps ru
 
 - Click a group to see its page and each photo. Print any of them, up to 10 sheets.
 - Tick several groups, then click **Print Ticked**. It asks first if that's more than 10 sheets.
-- Type a group number to find it, or show only **Not printed yet** or **OK to post**.
-- Tick **OK to post online** once everyone in the photos has agreed. Copies go in the `OK to post` folder, ready to share later. Untick it, and the copies are removed. The originals never move.
+- Type a group number to find it, or show only **Not printed yet**, **OK to post**, **Said no** or **Not asked yet**.
+- Change what a group said about sharing their photos. See below.
 - For an earlier event, pick it from the **Session** menu first.
 
 "Printed" means the Mac accepted the print. The app can't see whether the paper came out.
+
+### Asking to share the photos
+
+Ask each group: **"Are you OK if we use these photos for social media or advertising?"** Then click **Yes** or **No** below the live picture. The words are on the screen, so a volunteer doesn't have to remember them.
+
+- The newest group and the one before it both have buttons, so you can still answer after the next group starts.
+- **Yes** means everyone in the photos agreed, with a parent answering for a child. If one person says no, click **No**.
+- If nobody asked, leave both alone. The backlog lists those groups as **Not asked yet**. Treat them like a no.
+- You can change an answer at any time, here or in the backlog.
+
+Each answer is kept in three places:
+
+- **Inside each photo**, as a keyword: `OK to post` or `Do not post`. Photos, Lightroom and Spotlight can search keywords. The picture itself isn't changed. RAW files can't hold the label.
+- **In `Sharing answers.csv`**, with the time. Changed answers stay in the list, and the last one counts.
+- **In the `OK to post` folder**, which holds copies of only the groups that said yes.
+
+Posting sites often remove keywords from pictures you upload, so check before you post, not after. This is a record of what people told you, not a signed release.
 
 ### Where the photos go
 
@@ -162,7 +179,8 @@ Click **Photo Backlog** to see every group from this session. The booth keeps ru
 Pictures/Photo Booth/2026-12-26 Spring Banquet/
     Single photos/   Group 001 photo 1.JPG, Group 001 photo 2.JPG ...
     Layouts/         Group 001 layout.JPG, the finished page
-    OK to post/      copies of the pictures you marked for sharing
+    OK to post/      copies of the pictures from groups that said yes
+    Sharing answers.csv   what each group said, and when
     Print log.csv    one line for each print, which opens in Excel or Numbers
     Border.png       this session's border, if it has one
     Retakes/         the first try, when a guest took a photo again
@@ -234,7 +252,7 @@ You don't need the camera for this. Choose **Camera > Use Simulated Camera** fir
 | 14 | Click **Pause Booth** during a countdown, then **Resume Booth** | Guests see "One moment, please", then get a full new countdown |
 | 15 | Click **Settings > Add Border**, choose `Border templates/Upright 4x6 - 2 photos.png` and start a group | Gray at the sides with a white line, 2 photos, then a page with the gray border |
 | 16 | Add an ordinary photo or drawing as a border | A question about where the photos go, then a border with those spots cut out |
-| 17 | Open **Photo Backlog** and tick **OK to post online** for a group | Copies of its pictures in the `OK to post` folder |
+| 17 | Click **Yes** for one group and **No** for another. In Finder, select a photo and choose **File > Get Info** | Copies of only the first group in `OK to post`, and the keyword in each photo |
 | 18 | Make a border with ChatGPT, either way | Your design with the photo spots in the right place |
 | 19 | Leave it running for 15 minutes | Still about 30 frames per second |
 

@@ -57,6 +57,11 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
     private let groupCopiesLabel = NSTextField(labelWithString: "")
     private let groupCopiesStepper = NSStepper()
     private let printerLabel = NSTextField(labelWithString: "")
+    /// Yes or No for the newest group and the one before it, because the next group
+    /// often starts while the volunteer is still talking to the last one.
+    private let answerLabels = [NSTextField(labelWithString: ""), NSTextField(labelWithString: "")]
+    private let answerButtons = [NSSegmentedControl(), NSSegmentedControl()]
+    private var answerGroups = [0, 0]
 
     private var sessions: [BoothSession] = []
 
@@ -198,8 +203,24 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
             photoLabel.stringValue = "No photos yet"
         }
 
+        refreshAnswers()
         refreshGuestMenu()
         updateFrameRate()
+    }
+
+    private func refreshAnswers() {
+        let newest = max(sequence.group, desk.newestGroup)
+        answerGroups = [newest, newest - 1]
+        for (index, group) in answerGroups.enumerated() {
+            let answer = desk.answers[group] ?? .notAsked
+            let buttons = answerButtons[index]
+            answerLabels[index].stringValue = group > 0 ? "Group \(group)" : index == 0 ? "No groups yet" : ""
+            buttons.isHidden = group < 1 && index > 0
+            buttons.isEnabled = group > 0
+            buttons.selectedSegment = answer == .yes ? 0 : answer == .no ? 1 : -1
+            buttons.selectedSegmentBezelColor = answer == .yes ? Brand.teal : Brand.grey
+            buttons.setAccessibilityLabel("Group \(group): OK for social media and advertising")
+        }
     }
 
     private func refreshPrinting(canChange: Bool) {
@@ -398,6 +419,16 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         sequence.setCopiesForGroup(groupCopiesStepper.integerValue)
     }
 
+    @objc private func answerClicked(_ sender: NSSegmentedControl) {
+        guard let index = answerButtons.firstIndex(of: sender), answerGroups[index] > 0 else { return }
+        do {
+            try desk.setAnswer(sender.selectedSegment == 0 ? .yes : .no, group: answerGroups[index])
+        } catch {
+            refresh()
+            Make.tell("That answer couldn't be saved", error.localizedDescription)
+        }
+    }
+
     @objc private func newSessionClicked(_ sender: Any?) {
         onNewSession?()
     }
@@ -533,9 +564,23 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
         let buttonRow = Make.row([pauseButton, captureButton, startButton], spacing: 8)
         // Keep the row only as wide as its buttons, so it stays on the right.
         buttonRow.setHuggingPriority(.required, for: .horizontal)
+        for buttons in answerButtons {
+            buttons.segmentCount = 2
+            buttons.setLabel("Yes", forSegment: 0)
+            buttons.setLabel("No", forSegment: 1)
+            for segment in 0...1 { buttons.setWidth(56, forSegment: segment) }
+            buttons.trackingMode = .selectOne
+            buttons.controlSize = .large
+            buttons.target = self
+            buttons.action = #selector(answerClicked(_:))
+        }
+        let question = Make.label("Ask: \"\(SharingAnswer.question)\"")
+        let answerRow = Make.row([answerLabels[0], answerButtons[0], answerLabels[1], answerButtons[1]], spacing: 8)
+        answerRow.setCustomSpacing(32, after: answerButtons[0])
+        let answerBox = Make.column([question, answerRow], spacing: 8)
         let groupCopiesRow = Make.row([groupCopiesLabel, groupCopiesStepper], spacing: 8)
 
-        for view in [panel, header, headerLine, panelLine, picture, numberLabel, sidebar, messageLabel, groupCopiesRow, buttonRow] {
+        for view in [panel, header, headerLine, panelLine, picture, numberLabel, sidebar, messageLabel, answerBox, groupCopiesRow, buttonRow] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
@@ -587,7 +632,10 @@ final class OperatorWindowController: NSWindowController, NSWindowDelegate {
 
             messageLabel.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
             messageLabel.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
-            messageLabel.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -12),
+            messageLabel.bottomAnchor.constraint(equalTo: answerBox.topAnchor, constant: -8),
+            answerBox.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
+            answerBox.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
+            answerBox.bottomAnchor.constraint(equalTo: buttonRow.topAnchor, constant: -16),
             // Room for two lines, so the picture doesn't jump when the words change.
             messageLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
 

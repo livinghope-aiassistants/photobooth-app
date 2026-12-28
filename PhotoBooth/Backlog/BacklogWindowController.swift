@@ -1,6 +1,6 @@
 import AppKit
 
-/// Shows every group from the session, to look at, reprint or mark for posting.
+/// Shows every group from the session, to look at, reprint or change a sharing answer.
 /// The booth keeps running while this is open.
 @MainActor
 final class BacklogWindowController: NSWindowController, NSCollectionViewDataSource, NSCollectionViewDelegate {
@@ -25,7 +25,7 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
     private let nameLabel = Make.label("", size: 18, weight: .bold)
     private let infoLabel = Make.label("", isDim: true)
     private let pictures = NSSegmentedControl()
-    private let postBox = NSButton(checkboxWithTitle: "OK to post online", target: nil, action: nil)
+    private let answer = NSSegmentedControl()
     private let copies = Make.copiesMenu()
     private let manyCopies = Make.copiesMenu()
     private let tickedLabel = Make.label("", weight: .semibold)
@@ -110,7 +110,7 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         infoLabel.stringValue = "\(BacklogWindowController.clock.string(from: group.time)). \(BacklogWindowController.printed(group))."
         pictures.segmentCount = all.count
         for (index, item) in all.enumerated() { pictures.setLabel(item.title, forSegment: index) }
-        postBox.state = group.isOKToPost ? .on : .off
+        answer.selectedSegment = SharingAnswer.allCases.firstIndex(of: group.answer) ?? 0
 
         guard all.indices.contains(pictureIndex) else { return }
         pictures.selectedSegment = pictureIndex
@@ -156,7 +156,7 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         guard let card = item as? CardItem, shown.indices.contains(indexPath.item) else { return item }
         let group = shown[indexPath.item]
         card.name.stringValue = group.name
-        card.detail.stringValue = BacklogWindowController.printed(group) + (group.isOKToPost ? ", OK to post" : "")
+        card.detail.stringValue = BacklogWindowController.printed(group) + (group.answer == .yes ? ", OK to post" : group.answer == .no ? ", said no" : "")
         card.detail.textColor = .secondaryLabelColor
         card.tick.state = ticked.contains(group.number) ? .on : .off
         card.tick.setAccessibilityLabel("Tick \(group.name)")
@@ -184,14 +184,14 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         showDetails()
     }
 
-    @objc private func postChanged(_ sender: Any?) {
+    @objc private func answerChanged(_ sender: Any?) {
         guard let group = current else { return }
         do {
-            try desk.archive.setOKToPost(postBox.state == .on, for: group)
+            try desk.setAnswer(SharingAnswer.allCases[max(answer.selectedSegment, 0)], group: group.number)
         } catch {
-            Make.tell("That couldn't be changed", error.localizedDescription)
+            Make.tell("That answer couldn't be saved", error.localizedDescription)
+            reload()
         }
-        reload()
     }
 
     private func printOne() {
@@ -243,8 +243,12 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
         pictures.trackingMode = .selectOne
         pictures.target = self
         pictures.action = #selector(pictureChanged(_:))
-        postBox.target = self
-        postBox.action = #selector(postChanged(_:))
+        answer.trackingMode = .selectOne
+        answer.segmentCount = SharingAnswer.allCases.count
+        for (index, choice) in SharingAnswer.allCases.enumerated() { answer.setLabel(choice.rawValue, forSegment: index) }
+        answer.setAccessibilityLabel("OK for social media and advertising")
+        answer.target = self
+        answer.action = #selector(answerChanged(_:))
         printButton = ActionButton("Print Page", isMain: true) { [weak self] in self?.printOne() }
         printManyButton = ActionButton("Print Ticked", isMain: true) { [weak self] in self?.printTicked() }
         selectAllButton = ActionButton("Tick All") { [weak self] in self?.tickAll() }
@@ -258,9 +262,10 @@ final class BacklogWindowController: NSWindowController, NSCollectionViewDataSou
 
         let top = Make.row([search, filter, Make.spacer(), folderButton])
         let bottom = Make.row([selectAllButton, tickedLabel, Make.spacer(), manyCopies, printManyButton])
-        let agreed = Make.label("Tick this only if everyone in the photos has agreed. Copies go in the \"OK to post\" folder.",
-                                size: 11, isDim: true)
-        details = Make.column([nameLabel, infoLabel, pictures, Make.row([copies, printButton]), postBox, agreed])
+        let question = Make.label("OK for social media and advertising?", weight: .semibold)
+        let agreed = Make.label("Yes means everyone agreed, with a parent answering for a child. The answer is saved inside "
+                                + "each photo, and a yes also puts copies in the \"OK to post\" folder.", size: 11, isDim: true)
+        details = Make.column([nameLabel, infoLabel, pictures, Make.row([copies, printButton]), question, answer, agreed])
         details.setCustomSpacing(18, after: details.arrangedSubviews[3])
 
         for view in [top, grid, emptyLabel, bigPicture, details, bottom] {

@@ -1,5 +1,17 @@
 import Foundation
 
+/// What a group said when asked if their photos may be used for social media and
+/// advertising. The words are what is written in the session's answers file.
+enum SharingAnswer: String, CaseIterable, Sendable {
+    /// Nobody has asked yet. That is not the same as a no, but treat it like one.
+    case notAsked = "Not asked"
+    case yes = "Yes"
+    case no = "No"
+
+    /// The words for a volunteer to say.
+    static let question = "Are you OK if we use these photos for social media or advertising?"
+}
+
 /// One group of guests from a session, as found in the session's folder.
 struct GroupRecord: Equatable {
     let number: Int
@@ -11,20 +23,22 @@ struct GroupRecord: Equatable {
     /// How many copies were sent to the printer. The Mac can't tell whether the
     /// paper actually came out.
     var copiesSent = 0
-    var isOKToPost = false
+    var answer = SharingAnswer.notAsked
 
     /// Example: Group 007
     var name: String { String(format: "Group %03d", number) }
 }
 
 enum BacklogFilter: Int, CaseIterable {
-    case all, notPrinted, okToPost
+    case all, notPrinted, okToPost, saidNo, notAsked
 
     var title: String {
         switch self {
         case .all: return "All groups"
         case .notPrinted: return "Not printed yet"
         case .okToPost: return "OK to post"
+        case .saidNo: return "Said no"
+        case .notAsked: return "Not asked yet"
         }
     }
 
@@ -32,7 +46,9 @@ enum BacklogFilter: Int, CaseIterable {
         switch self {
         case .all: return true
         case .notPrinted: return group.copiesSent == 0
-        case .okToPost: return group.isOKToPost
+        case .okToPost: return group.answer == .yes
+        case .saidNo: return group.answer == .no
+        case .notAsked: return group.answer == .notAsked
         }
     }
 }
@@ -46,12 +62,18 @@ final class GroupArchive: @unchecked Sendable {
 
     let session: BoothSession
 
-    init(session: BoothSession) {
+    /// Writes an answer inside one photo. Tests can watch it instead.
+    private let label: (SharingAnswer, URL) throws -> Void
+
+    init(session: BoothSession, label: @escaping (SharingAnswer, URL) throws -> Void = PhotoLabel.write) {
         self.session = session
+        self.label = label
     }
 
     /// Copies of the photos you may share go here, ready to post.
     var postFolder: URL { session.folder.appendingPathComponent("OK to post") }
+    /// One line for each answer, with the time it was given.
+    var answerLog: URL { session.folder.appendingPathComponent("Sharing answers.csv") }
     /// One line for each print, which also opens in Excel or Numbers.
     var printLog: URL { session.folder.appendingPathComponent("Print log.csv") }
 
@@ -67,8 +89,10 @@ final class GroupArchive: @unchecked Sendable {
             found[number, default: GroupRecord(number: number)].layout = file
         }
         for number in Set(files(in: postFolder).compactMap(GroupArchive.groupNumber)) {
-            found[number]?.isOKToPost = true
+            // Groups marked before answers were written down.
+            found[number]?.answer = .yes
         }
+        for (number, answer) in answers() { found[number]?.answer = answer }
         for (number, copies) in copiesSent() { found[number]?.copiesSent = copies }
 
         return found.values.map { group in
@@ -87,19 +111,52 @@ final class GroupArchive: @unchecked Sendable {
         return groups.filter { filter.includes($0) && (digits.isEmpty || String($0.number).hasPrefix(digits)) }
     }
 
-    // MARK: - OK to post
+    // MARK: - May we share these?
 
-    /// Puts copies of a group's pictures in the "OK to post" folder, or takes them
-    /// out again. The originals never move.
-    func setOKToPost(_ isOK: Bool, for group: GroupRecord) throws {
+    /// Everyone's latest answer. Older answers stay in the file as a history.
+    func answers() -> [Int: SharingAnswer] {
+        guard let text = try? String(contentsOf: answerLog, encoding: .utf8) else { return [:] }
+        var latest: [Int: SharingAnswer] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: ",", omittingEmptySubsequences: false)
+            if parts.count >= 3, let group = Int(parts[1]), let answer = SharingAnswer(rawValue: String(parts[2])) {
+                latest[group] = answer
+            }
+        }
+        return latest
+    }
+
+    /// Adds a line such as: 2026-12-26 19:04:10,7,Yes
+    func recordAnswer(_ answer: SharingAnswer, group: Int, date: Date = Date()) throws {
+        let line = "\(GroupArchive.stamp(date)),\(group),\(answer.rawValue)\n"
+        guard FileManager.default.fileExists(atPath: answerLog.path) else {
+            return try Data(("Time,Group,OK for social media and advertising\n" + line).utf8).write(to: answerLog)
+        }
+        let log = try FileHandle(forWritingTo: answerLog)
+        defer { try? log.close() }
+        _ = try log.seekToEnd()
+        try log.write(contentsOf: Data(line.utf8))
+    }
+
+    /// Makes the files match the answer: a label inside each photo, and copies in the
+    /// "OK to post" folder only for a yes. It is safe to do again at any time.
+    func applyAnswer(group: Int) throws {
+        guard let answer = answers()[group] else { return }
+        let isOurs = { (file: URL) in GroupArchive.groupNumber(of: file) == group }
+        let pictures = (files(in: session.layoutsFolder) + files(in: session.photosFolder)).filter(isOurs)
+        let retakes = files(in: PhotoStore(folder: session.photosFolder).retakesFolder).filter(isOurs)
+
         let manager = FileManager.default
-        for old in files(in: postFolder) where GroupArchive.groupNumber(of: old) == group.number {
+        // Start by taking the old copies out, so that if anything goes wrong below,
+        // nothing is left there that shouldn't be shared.
+        for old in files(in: postFolder).filter(isOurs) {
             // These are only copies, so they can go without the Trash.
             try manager.removeItem(at: old)
         }
-        guard isOK else { return }
+        for file in pictures + retakes { try label(answer, file) }
+        guard answer == .yes else { return }
         try manager.createDirectory(at: postFolder, withIntermediateDirectories: true)
-        for file in [group.layout].compactMap({ $0 }) + group.photos {
+        for file in pictures {
             try manager.copyItem(at: file, to: postFolder.appendingPathComponent(file.lastPathComponent))
         }
     }
@@ -108,10 +165,7 @@ final class GroupArchive: @unchecked Sendable {
 
     /// Adds a line such as: 2026-12-26 19:04:10,7,layout,2
     func recordPrint(group: Int, what: String, copies: Int, date: Date = Date()) {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let line = "\(formatter.string(from: date)),\(group),\(what),\(copies)\n"
+        let line = "\(GroupArchive.stamp(date)),\(group),\(what),\(copies)\n"
         if let log = try? FileHandle(forWritingTo: printLog) {
             defer { try? log.close() }
             _ = try? log.seekToEnd()
@@ -133,6 +187,13 @@ final class GroupArchive: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    private static func stamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
+    }
 
     static func groupNumber(of file: URL) -> Int? {
         let name = file.lastPathComponent

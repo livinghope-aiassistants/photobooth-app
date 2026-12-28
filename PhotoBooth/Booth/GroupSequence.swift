@@ -105,6 +105,8 @@ final class GroupSequence {
     var onChange: (() -> Void)?
     /// Called when a new group starts.
     var onGroupStart: (() -> Void)?
+    /// Called with a group's number when it ends, even if it ended early.
+    var onGroupEnd: ((Int) -> Void)?
 
     private(set) var stage = Stage.welcome
     private(set) var group = 0
@@ -168,6 +170,8 @@ final class GroupSequence {
     // MARK: - What people can do
 
     var isRunning: Bool { stage != .welcome }
+    /// The group whose photos are still being taken or put together.
+    var groupInProgress: Int? { isRunning && stage != .finished ? group : nil }
     var canStart: Bool { stage == .welcome && !isPaused && booth.canCapture }
 
     func start() {
@@ -265,6 +269,8 @@ final class GroupSequence {
 
     /// Ends this group and shows the welcome screen. Saved photos are kept.
     func startOver() {
+        let ended = isRunning && group > 0 ? group : nil
+        defer { if let ended { onGroupEnd?(ended) } }
         booth.finishReview()
         saved = []
         previews = [:]

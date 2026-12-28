@@ -89,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, let session = self.session else { return }
             self.library?.markInUse(session)
         }
+        sequence.onGroupEnd = { [weak desk] group in desk?.applyAnswer(group: group) }
+        desk.groupInProgress = { [weak sequence] in sequence?.groupInProgress }
         guestWindow.onTap = { [weak sequence] in sequence?.guestTapped() }
         guestWindow.onRetake = { [weak sequence] in sequence?.retake() }
         guestWindow.onExtraCopy = { [weak sequence] in sequence?.printExtra() }

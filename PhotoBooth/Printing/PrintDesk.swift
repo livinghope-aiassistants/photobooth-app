@@ -17,6 +17,11 @@ final class PrintDesk: PrintMaker {
     /// Called when the backlog has something new to show.
     var onArchiveChange: (() -> Void)?
     private(set) var archive: GroupArchive
+    /// What each group said about sharing, and the newest group when the session opened.
+    private(set) var answers: [Int: SharingAnswer] = [:]
+    private(set) var newestGroup = 0
+    /// The group in front of the camera now, if any. Its files are still changing.
+    var groupInProgress: () -> Int? = { nil }
     private var folder: URL
     private var title = ""
     private var lastPreview: (layout: PrintLayout, title: String, day: String, page: PagePreview)?
@@ -42,6 +47,9 @@ final class PrintDesk: PrintMaker {
     func use(_ session: BoothSession) {
         folder = session.layoutsFolder
         archive = GroupArchive(session: session)
+        let groups = archive.groups()
+        answers = Dictionary(uniqueKeysWithValues: groups.map { ($0.number, $0.answer) }).merging(archive.answers()) { $1 }
+        newestGroup = max(groups.first?.number ?? 0, answers.keys.max() ?? 0)
         title = session.name
         day = PrintDesk.longDay(session.day)
         border = nil
@@ -78,6 +86,44 @@ final class PrintDesk: PrintMaker {
         onChange?()
     }
 
+    // MARK: - May we share these?
+
+    /// Writes the answer down right away. The photos are labeled a moment later, away
+    /// from the main thread, or when the group is done if they are still posing.
+    func setAnswer(_ answer: SharingAnswer, group: Int) throws {
+        try archive.recordAnswer(answer, group: group)
+        answers[group] = answer
+        if groupInProgress() != group { applyAnswer(group: group) }
+        onArchiveChange?()
+        onChange?()
+    }
+
+    func applyAnswer(group: Int) {
+        guard answers[group] != nil else { return }
+        let archive = self.archive
+        queue.async { [weak self] in
+            let failure = PrintDesk.apply(archive, group)
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let failure { self.problem = failure }
+                    self.onArchiveChange?()
+                    self.onChange?()
+                }
+            }
+        }
+    }
+
+    nonisolated private static func apply(_ archive: GroupArchive, _ group: Int) -> String? {
+        do {
+            try archive.applyAnswer(group: group)
+            return nil
+        } catch {
+            return "Group \(group)'s sharing answer is written down, but not all of its photos could be labeled: "
+                + error.localizedDescription
+        }
+    }
+
     // MARK: - PrintMaker
 
     func photoCount(chosen: Int) -> Int { layout(chosen).windows.count }
@@ -106,6 +152,7 @@ final class PrintDesk: PrintMaker {
     func finish(group: Int, photos: [CGImage?], done: @escaping @MainActor (CGImage?) -> Void) {
         let layout = current
         let folder = self.folder
+        let archive = self.archive
         let title = self.title
         let day = self.day
         let name = String(format: "Group %03d layout", group)
@@ -118,6 +165,8 @@ final class PrintDesk: PrintMaker {
             } catch {
                 failure = "The photos are saved, but the finished page is not: \(error.localizedDescription)"
             }
+            // The volunteer may have asked while the photos were being taken.
+            failure = failure ?? PrintDesk.apply(archive, group)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }

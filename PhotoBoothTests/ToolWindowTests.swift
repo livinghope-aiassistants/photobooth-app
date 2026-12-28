@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import XCTest
 @testable import PhotoBooth
 
@@ -153,12 +154,81 @@ final class ToolWindowTests: XCTestCase {
         let (desk, _) = try makeDesk(groups: 5)
         let backlog = BacklogWindowController(desk: desk)
         XCTAssertEqual(backlog.shown.map(\.number), [5, 4, 3, 2, 1])
-        try checkFit(backlog.window, titles: ["Print Page", "Print Ticked", "Tick All", "Open Folder", "OK to post online"])
+        try checkFit(backlog.window, titles: ["Print Page", "Print Ticked", "Tick All", "Open Folder"])
 
         let empty = try XCTUnwrap(BoothSession(folder: root.appendingPathComponent("2026-12-27 Empty")))
         desk.use(empty)
         backlog.reload()
         XCTAssertTrue(backlog.shown.isEmpty)
+    }
+
+    @MainActor
+    func testAnAnswerIsWrittenInsideThePhotos() async throws {
+        let (desk, _) = try makeDesk(groups: 2)
+        var posing: Int? = 2
+        desk.groupInProgress = { posing }
+        try desk.setAnswer(.yes, group: 1)
+        try desk.setAnswer(.no, group: 2)
+        let groups = desk.archive.groups()
+        XCTAssertEqual(groups.map(\.answer), [.no, .yes])
+        try await waitUntil { (try? FileManager.default.contentsOfDirectory(atPath: desk.archive.postFolder.path).count) == 4 }
+        for file in groups[1].photos { XCTAssertEqual(PhotoLabel.keywords(in: file), ["OK to post"]) }
+        XCTAssertEqual(PhotoLabel.keywords(in: desk.archive.postFolder.appendingPathComponent("Group 001 photo 1.JPG")), ["OK to post"])
+        XCTAssertEqual(PhotoLabel.keywords(in: groups[0].photos[0]), [], "Group 2 is still posing, so leave its files alone")
+        posing = nil
+        desk.applyAnswer(group: 2)
+        try await waitUntil { PhotoLabel.keywords(in: groups[0].photos[2]) == ["Do not post"] }
+        XCTAssertNil(desk.problem)
+        // It all comes back when the session is opened again.
+        desk.use(desk.archive.session)
+        XCTAssertEqual(desk.answers, [1: .yes, 2: .no])
+        XCTAssertEqual(desk.newestGroup, 2)
+    }
+
+    /// The label must never cost any quality, or anything the camera wrote.
+    func testALabelChangesNothingElse() throws {
+        let file = root.appendingPathComponent("photo.JPG")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let picture = TestPicture.makeFrame(seconds: 1)
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, picture, [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Canon EOS R6", kCGImagePropertyTIFFOrientation: 1],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:12:26 19:04:10", kCGImagePropertyExifISOSpeedRatings: [800]],
+            kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCKeywords: ["Wedding"]]
+        ] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let taken = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: taken], ofItemAtPath: file.path)
+
+        func pixels() throws -> Data {
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            return try XCTUnwrap(image.dataProvider?.data) as Data
+        }
+        let before = try pixels()
+        XCTAssertEqual(PhotoLabel.keywords(in: file), ["Wedding"])
+        for (answer, words) in [(SharingAnswer.yes, ["Wedding", "OK to post"]), (.no, ["Wedding", "Do not post"]),
+                                (.no, ["Wedding", "Do not post"]), (.notAsked, ["Wedding"])] {
+            try PhotoLabel.write(answer, to: file)
+            XCTAssertEqual(PhotoLabel.keywords(in: file), words)
+            XCTAssertEqual(try pixels(), before, "Every pixel must be the same")
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
+            let facts = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+            let exif = facts[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            XCTAssertEqual((facts[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel] as? String, "Canon EOS R6")
+            XCTAssertEqual(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:12:26 19:04:10")
+            XCTAssertEqual(exif?[kCGImagePropertyExifISOSpeedRatings] as? [Int], [800])
+            let date = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+            XCTAssertEqual(date, taken)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["photo.JPG"], "No leftovers")
+
+        // With no other keywords, taking the label away leaves none.
+        let plain = root.appendingPathComponent("plain.JPG")
+        try XCTUnwrap(PrintLayout.jpeg(solid(60, 40))).write(to: plain)
+        try PhotoLabel.write(.yes, to: plain)
+        try PhotoLabel.write(.notAsked, to: plain)
+        XCTAssertEqual(PhotoLabel.keywords(in: plain), [])
     }
 
     @MainActor
